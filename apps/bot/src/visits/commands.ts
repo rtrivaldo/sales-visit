@@ -11,6 +11,7 @@ import {
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 
 import { actor as actorFromContext } from "../actor.ts";
+import { reportHandledFailure } from "../diagnostics.ts";
 import { replyBlocks } from "../planning/shared.ts";
 import { demoVisitNotice, demoVisitSuccess } from "./messages.ts";
 
@@ -195,7 +196,9 @@ export function visitCommands(bot: Bot, api: BotIdentityService) {
   bot.command("konfirmasi", (ctx) => call(ctx, { action: "confirm" }));
   bot.command("batal", (ctx) => call(ctx, { action: "cancel" }));
   bot.callbackQuery(/^(vw|dv):/, async (ctx) => {
-    await ctx.answerCallbackQuery().catch(() => {});
+    await ctx
+      .answerCallbackQuery()
+      .catch((error) => reportHandledFailure(ctx, error, "telegram_response"));
     const match = /^(vw|dv):([0-9a-f-]{36}):([0-9]{1,16}):([1-4yndcx])$/.exec(
       ctx.callbackQuery.data
     );
@@ -217,7 +220,8 @@ export function visitCommands(bot: Bot, api: BotIdentityService) {
           ? {}
           : { value: choice === "d" ? "selesai" : choice }),
       });
-    } catch {
+    } catch (error) {
+      reportHandledFailure(ctx, error, "middleware");
       await ctx.reply(
         "Layanan belum tersedia. Draf tetap tersimpan. Gunakan /buatlaporankunjungan untuk melanjutkan atau /konfirmasi untuk memeriksa pengiriman."
       );

@@ -1,5 +1,6 @@
 import {
   botActorSchema,
+  observeTelegramOperation,
   planningIdSchema,
   type BotActor,
   type BotDemoResult,
@@ -65,6 +66,13 @@ export class TelegramDemo {
       .first());
   }
   async resolve(
+    actor: BotActor
+  ): Promise<TelegramDemoContext | "real" | "expired"> {
+    return observeTelegramOperation("realm_resolution", "other", () =>
+      this.resolveSelectedRealm(actor)
+    );
+  }
+  private async resolveSelectedRealm(
     actor: BotActor
   ): Promise<TelegramDemoContext | "real" | "expired"> {
     if (!botActorSchema.safeParse(actor).success) return "expired";

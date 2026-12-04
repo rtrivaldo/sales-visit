@@ -1,6 +1,8 @@
 import { planningIdSchema, type PlanningResult } from "@sales-visit/contracts";
 import type { Context } from "grammy";
 
+import { reportHandledFailure } from "../diagnostics.ts";
+
 // Reserved ~ prefix; canonical unpadded base64url of UTF-8, never normalization.
 export function encodeToken(value: string): string {
   if (/^[A-Za-z0-9_.-]+$/.test(value)) return value;
@@ -81,7 +83,8 @@ export async function planningResult<T>(
   let response: PlanningResult<T>;
   try {
     response = await call();
-  } catch {
+  } catch (error) {
+    reportHandledFailure(ctx, error, "service_binding");
     await ctx.reply(
       "Koneksi ke API gagal; hasil operasi belum dapat dipastikan. Periksa daftar sebelum mengulangi perubahan. Bot tidak mencoba ulang otomatis."
     );

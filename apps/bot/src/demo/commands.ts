@@ -2,6 +2,7 @@ import type { BotDemoResult, BotIdentityService } from "@sales-visit/contracts";
 import type { Bot } from "grammy";
 
 import { actor } from "../actor.ts";
+import { reportHandledFailure } from "../diagnostics.ts";
 import {
   args,
   decodeToken,
@@ -61,7 +62,8 @@ export function demoCommands(bot: Bot, api: BotIdentityService) {
         if (block !== `${title}:`) blocks.push(block);
       }
       await replyBlocks(ctx, blocks);
-    } catch {
+    } catch (error) {
+      reportHandledFailure(ctx, error, "service_binding");
       await ctx.reply("Daftar demo belum tersedia. Coba /demo lagi.");
     }
   });
@@ -80,7 +82,8 @@ export function demoCommands(bot: Bot, api: BotIdentityService) {
     let result: BotDemoResult;
     try {
       result = await api.demoLogin(actor(ctx), accountId);
-    } catch {
+    } catch (error) {
+      reportHandledFailure(ctx, error, "service_binding");
       await ctx.reply(
         "Demo belum tersedia. Periksa /demo_status sebelum mencoba lagi."
       );

@@ -5,6 +5,7 @@ import type {
 } from "@sales-visit/contracts";
 import type { Context } from "grammy";
 
+import { reportHandledFailure } from "../diagnostics.ts";
 import { helpSections } from "./help.ts";
 
 // Help and Telegram's per-chat command menu share one role/demo-aware source.
@@ -27,8 +28,8 @@ export async function refreshCommandMenu(
       api.demoStatus({ telegramUserId: String(ctx.from!.id) }),
     ]);
     await syncCommandMenu(ctx, profile.ok ? profile.data : null, demo);
-  } catch {
-    console.error("Telegram command menu synchronization failed");
+  } catch (error) {
+    reportHandledFailure(ctx, error, "command_menu");
   }
 }
 
@@ -43,9 +44,9 @@ export async function syncCommandMenu(
     await ctx.api.setMyCommands(commandMenu(account, demo), {
       scope: { type: "chat", chat_id: ctx.chat.id },
     });
-  } catch {
+  } catch (error) {
     // A Telegram menu/network failure must not block /help or alter a draft.
     // The next /start or /help retries synchronization using the current role.
-    console.error("Telegram command menu synchronization failed");
+    reportHandledFailure(ctx, error, "command_menu");
   }
 }

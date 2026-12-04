@@ -1,3 +1,4 @@
+import { reportTelegramFailure } from "@sales-visit/contracts";
 import { createDb, sql, stockReports } from "@sales-visit/db";
 import { Hono, type Context } from "hono";
 
@@ -364,7 +365,14 @@ export function createApp(
   });
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
-  app.onError((_error, c) => c.json({ error: "Service unavailable" }, 503));
+  app.onError((error, c) => {
+    reportTelegramFailure(error, {
+      layer: "api",
+      stage: "api_handler",
+      httpStatus: 503,
+    });
+    return c.json({ error: "Service unavailable" }, 503);
+  });
 
   return app;
 }

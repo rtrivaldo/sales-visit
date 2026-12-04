@@ -11,6 +11,7 @@ import {
 import { Bot, type Context } from "grammy";
 
 import { actor } from "../actor.ts";
+import { reportHandledFailure } from "../diagnostics.ts";
 import { label, replyBlocks } from "../planning/shared.ts";
 import { helpSections } from "./help.ts";
 import { commandMenu, syncCommandMenu } from "./menu.ts";
@@ -291,7 +292,8 @@ async function notify(ctx: Context, account: Account, text: string) {
   if (account.realm === "demo") return;
   try {
     await ctx.api.sendMessage(account.telegramUserId, text);
-  } catch {
+  } catch (error) {
+    reportHandledFailure(ctx, error, "telegram_response");
     await ctx.reply(
       "Keputusan tersimpan, tetapi notifikasi pengguna gagal. Pengguna dapat memeriksa /me."
     );

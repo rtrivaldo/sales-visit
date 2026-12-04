@@ -1,6 +1,7 @@
 import { Bot, webhookCallback } from "grammy";
 
 import { installCommands } from "./commands.ts";
+import { initializeBot, WebhookDiagnostics } from "./diagnostics.ts";
 import { readUpdate } from "./webhook.ts";
 
 export default {
@@ -40,23 +41,57 @@ export default {
       return new Response("Unauthorized", { status: 401 });
     }
 
+    const trace = new WebhookDiagnostics();
+    let stage: import("@sales-visit/contracts").TelegramStage =
+      "request_parsing";
     try {
-      const update = await readUpdate(request);
-      if (update instanceof Response) return update;
+      const update = await trace.watch(stage, "other", () =>
+        readUpdate(request)
+      );
+      if (update instanceof Response) {
+        if (update.status >= 400)
+          trace.report(
+            update.status === 413
+              ? new RangeError("Update too large")
+              : new SyntaxError("Invalid bounded update"),
+            stage,
+            update.status
+          );
+        return update;
+      }
+      const metadata = JSON.parse(update) as {
+        update_id: number;
+        message?: unknown;
+        callback_query?: unknown;
+      };
+      trace.updateId = metadata.update_id;
+      trace.updateType = metadata.message
+        ? "message"
+        : metadata.callback_query
+          ? "callback_query"
+          : "other";
       const verifiedRequest = new Request(request.url, {
         method: "POST",
         headers: request.headers,
         body: update,
       });
+      stage = "command_installation";
       const bot = new Bot(env.TELEGRAM_BOT_TOKEN);
-      installCommands(bot, env.IDENTITY);
+      trace.telegram(bot);
+      bot.use((ctx, next) => {
+        trace.bind(ctx);
+        return trace.watch("middleware", "other", next);
+      });
+      installCommands(bot, trace.service(env.IDENTITY));
+      stage = "bot_initialization";
+      await trace.watch(stage, "getMe", () => initializeBot(bot));
+      stage = "webhook_processing";
       return await webhookCallback(bot, "cloudflare-mod", {
         secretToken: env.TELEGRAM_WEBHOOK_SECRET,
         onTimeout: "throw",
       })(verifiedRequest);
-    } catch {
-      // Do not log raw errors: Telegram URLs may contain the bot token.
-      console.error("Telegram webhook processing failed");
+    } catch (error) {
+      trace.report(error, stage);
       // A non-2xx response lets Telegram retry failed deliveries.
       return new Response("Webhook processing failed", { status: 500 });
     }

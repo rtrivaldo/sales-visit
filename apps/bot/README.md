@@ -4,14 +4,24 @@ A grammY Worker for registration, account administration, Outlets, schedules and
 guided Visit reporting. It calls the API through the `IDENTITY` Service Binding;
 only API accesses D1. No Telegraf setup is needed.
 
+## Runtime webhook diagnostics
+
+For an existing in-service bot returning webhook 500s, use the
+[secure investigation and rollout runbook](../../docs/telegram-runtime-investigation.md),
+not the fresh-bot Quick Start below. Health is liveness only. Preserve the existing
+webhook and pending updates; never dump raw Wrangler tail envelopes or enable
+payload/debug logging. The runbook provides an allowlisted live-tail filter.
+
 ## Demo Mode
 
 `/demo` lists live eligible Web demo accounts grouped by role, without buttons.
 `/demo_login account_id` selects or switches accounts. `/demo_status`
 shows the selected account and remaining time; `/demo_logout` restores normal
 Telegram authentication. Sessions last one hour and survive Worker restarts.
-Only explicitly marked synthetic records are readable; all operational writes
-and user administration are blocked. No Telegram identity is created or changed.
+Reads and authorized writable operations use only the dedicated DEMO_DB. When
+writes are disabled, business mutations are denied and the SF Visit wizard is a
+simulation. Owner/Admin sandbox management follows shared permissions; real
+Telegram identity changes and recipient notifications remain isolated.
 The API must explicitly enable this in local/staging; Production always rejects it.
 See [setup, security and local tests](../../docs/telegram-demo-mode.md).
 

@@ -1,5 +1,6 @@
 import {
   approvalSchema,
+  observeTelegramOperation,
   botActorSchema,
   rejectionSchema,
   roleChangeSchema,
@@ -116,6 +117,13 @@ export class IdentityOperations {
   // expose this method as an HTTP/RPC operation accepting browser profile IDs.
   // This instance must hold the real DB, never a selected demo business DB.
   async bootstrapVerifiedTelegram(actor: BotActor): Promise<Account | null> {
+    return observeTelegramOperation("owner_bootstrap", "other", () =>
+      this.initializeVerifiedOwner(actor)
+    );
+  }
+  private async initializeVerifiedOwner(
+    actor: BotActor
+  ): Promise<Account | null> {
     const configured = this.bootstrapEnv.ID_TELEGRAM_OWNER_PERTAMA;
     if (!configured) return null;
     if (!telegramIdSchema.safeParse(configured).success)

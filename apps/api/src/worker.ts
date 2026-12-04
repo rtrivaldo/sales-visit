@@ -1,4 +1,8 @@
-import type { BotActor, BotIdentityService } from "@sales-visit/contracts";
+import {
+  reportTelegramFailure,
+  type BotActor,
+  type BotIdentityService,
+} from "@sales-visit/contracts";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { botService } from "./bot-service.ts";
@@ -10,7 +14,33 @@ export class BotIdentity
   implements BotIdentityService
 {
   private service() {
-    return botService(this.env);
+    const service = botService(this.env);
+    return new Proxy(service, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (typeof value !== "function" || typeof key !== "string")
+          return value;
+        return async (...args: unknown[]) => {
+          try {
+            return await Reflect.apply(value, target, args);
+          } catch (error) {
+            const diagnosticId = crypto.randomUUID();
+            reportTelegramFailure(error, {
+              layer: "api",
+              stage: "identity_operation",
+              operation: key,
+              httpStatus: 500,
+              diagnosticId,
+            });
+            // Do not transport SQL/identity details in remote exceptions OR causes.
+            // eslint-disable-next-line preserve-caught-error -- Original error is securely diagnosed above; attaching cause would cross the RPC privacy boundary.
+            throw new Error(
+              `BotIdentity operation failed [diagnostic:${diagnosticId}]`
+            );
+          }
+        };
+      },
+    });
   }
   business(actor: BotActor, input: unknown) {
     return this.service().business(actor, input);
