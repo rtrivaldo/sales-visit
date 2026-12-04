@@ -1,5 +1,9 @@
 # Sales workspace, shared summary and safe demo refresh
 
+> Current reporting/roles/navigation: [Owner and combined reporting](owner-reporting.md).
+> Stock is optional within Visit entry; historical unlinked stock stays reachable
+> inside Visits. Standalone stock routes/navigation described below are historical.
+
 > Reporting definitions remain shared. Deployment/database instructions are
 > superseded by the [dedicated demo DB runbook](demo-database.md). Demo maintenance
 > must target `sales-visit-demo`, never production-critical `sales-visit-dev`.

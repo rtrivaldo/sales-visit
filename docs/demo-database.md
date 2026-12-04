@@ -5,8 +5,11 @@
 This implements the two-database application and guarded maintenance workflows.
 It does **not** provision or deploy Cloudflare resources, migrate remote databases,
 transfer/delete remote records, or verify live Telegram/OIDC/browser behavior.
-The demo UUID is not supplied: all active remote deployment/maintenance commands
-fail closed until the owner replaces `<DEMO_DATABASE_UUID>`.
+Latest main supplies demo UUID `d313490f-a701-4a14-bf4a-397d1ab00de5`.
+Remote identity/backup/freeze/release approval still requires the owner. Missing
+or placeholder UUIDs continue to fail validation. The current
+[Owner and combined-reporting rollout](owner-reporting.md) additionally requires
+migration 0022 in both DBs and supersedes first-Admin/stock-page instructions.
 
 Baseline: clean `main` and fetched `origin/main`, `bdbae32`. The previous
 [first-Admin/login delivery](first-admin-and-login-delivery.md) is preserved.
@@ -15,10 +18,10 @@ for verification results and any outstanding release gates.
 
 ## Database and deployment architecture
 
-| Binding   | Database                                                   | Responsibility                                                                    |
-| --------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `DB`      | `sales-visit-dev` (`66aadb98-21f9-413e-8646-7347555b2268`) | Production-critical real business data and real authentication/control plane      |
-| `DEMO_DB` | `sales-visit-demo` (owner UUID required)                   | All demo business data, persona credentials, drafts, business audits and receipts |
+| Binding   | Database                                                    | Responsibility                                                                    |
+| --------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `DB`      | `sales-visit-dev` (`66aadb98-21f9-413e-8646-7347555b2268`)  | Production-critical real business data and real authentication/control plane      |
+| `DEMO_DB` | `sales-visit-demo` (`d313490f-a701-4a14-bf4a-397d1ab00de5`) | All demo business data, persona credentials, drafts, business audits and receipts |
 
 The existing API, Bot and Web Workers remain `sales-visit-api-dev`,
 `sales-visit-bot-dev`, and `sales-visit-dev`. Their URLs, domains, existing Bot,
@@ -46,7 +49,7 @@ The active API binding configuration is:
     {
       "binding": "DEMO_DB",
       "database_name": "sales-visit-demo",
-      "database_id": "<DEMO_DATABASE_UUID>",
+      "database_id": "d313490f-a701-4a14-bf4a-397d1ab00de5",
       "migrations_dir": "../../packages/db/migrations"
     }
   ]
@@ -60,7 +63,7 @@ APP_ENV=staging
 ACCOUNT_REALM_MODE=dual-d1
 DEMO_AUTH_ENABLED=true
 DEMO_WRITE_ENABLED=true
-ID_TELEGRAM_ADMIN_PERTAMA=871331604
+ID_TELEGRAM_OWNER_PERTAMA=871331604
 ```
 
 Existing Telegram client ID, exact Web origins and both native rate-limiter
@@ -222,9 +225,10 @@ independent disposable D1s, never an operator's local persistent dataset.
 
 ## Owner-controlled migration and cutover (not executed)
 
-1. Provision `sales-visit-demo` manually outside these scripts. Record its actual
-   UUID privately and replace only the active demo placeholder. Confirm it differs
-   from the real and reserved UUIDs. No script creates Cloudflare resources.
+1. Reuse and independently verify the existing `sales-visit-demo` resource and
+   configured UUID `d313490f-a701-4a14-bf4a-397d1ab00de5`. Confirm it differs from
+   real/reserved UUIDs. If the resource/configuration does not match, stop for
+   owner review rather than recreating or renaming resources.
 2. Schedule a maintenance window. Stop all real/demo Web and Bot business writers,
    including overlapping deployments and fixture jobs; drain in-flight commands.
    Retain the prior Worker versions and exact configuration for rollback. Use
@@ -269,7 +273,7 @@ operator investigation; they are never guessed to be demo from their IDs.
 ```json
 {
   "sourceUUID": "66aadb98-21f9-413e-8646-7347555b2268",
-  "destinationUUID": "OWNER_DEMO_UUID",
+  "destinationUUID": "d313490f-a701-4a14-bf4a-397d1ab00de5",
   "sourceSnapshotSHA256": "SHA256_FROM_CURRENT_DRY_RUN",
   "restoreVerified": true,
   "writeFreeze": true,
@@ -394,9 +398,10 @@ acceptance has been performed by this implementation.
 - After cleanup, rollback requires the approved real backup/recovery checkpoint
   and a reviewed maintenance window, not a seed/reset or guessed inverse SQL.
   Preserve archives, initialization receipt and identity associations.
-- Additive schema can remain during code rollback. Never drop 0020/0021 tables or
-  delete the bootstrap receipt to recreate privileges. Unset the first-Admin
-  variable to disable initialization, not to repair identities.
+- Preserve migration 0020/0021/0022 evidence and both bootstrap receipts. Once
+  Owner roles/new draft steps exist, do not roll back to unaware binaries without
+  the reviewed recovery plan in the Owner runbook. Removing/changing the initial
+  Owner variable never repairs identity evidence or reopens receipt closure.
 - On unknown/partial outcomes, stop writers, inspect sanitized diagnostics,
   verify canonical state and consult the owner. Do not loosen target guards,
   fabricate provenance or use direct reserved-database commands.
@@ -404,7 +409,7 @@ acceptance has been performed by this implementation.
 Manual acceptance after approved deployment:
 
 - [ ] Owner UUID/name and both shared migration histories/FKs independently checked.
-- [ ] Web-first/Bot-first verified first Admin, repeat login, unchanged identity.
+- [ ] Web-first/Bot-first verified first Owner/original Admin upgrade, repeat login, unchanged identity.
 - [ ] Real browser popup, reload, cancellation and failed/expired preparation.
 - [ ] Demo Admin CRUD, sandbox approval/import, assignments and schedules.
 - [ ] Telegram visit → Web detail/history/summary/export, both realms, same ID.

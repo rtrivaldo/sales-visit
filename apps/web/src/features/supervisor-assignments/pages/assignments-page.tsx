@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -37,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api, useAccount } from "@/features/auth/session";
+import { useDebouncedSearch } from "@/hooks/use-debounce";
 
 type Supervisor = { id: string; name: string };
 type Assignment = {
@@ -215,15 +217,11 @@ export function AssignmentsPage() {
   const [after, setAfter] = useState("");
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Page<Group> | null>(null);
-  const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAfter("");
-      setQuery(search.trim());
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const [search, setSearch] = useDebouncedSearch(query, (value) => {
+    setAfter("");
+    setQuery(value.trim());
+  });
   const [supervisors, setSupervisors] = useState<Supervisor[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -232,7 +230,7 @@ export function AssignmentsPage() {
   const [needsReload, setNeedsReload] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
-    if (account?.role !== "admin") return;
+    if (!isAdministrator(account?.role)) return;
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -264,7 +262,7 @@ export function AssignmentsPage() {
       cancelled = true;
     };
   }, [account?.role, after, revision, query]);
-  if (account?.role !== "admin")
+  if (!isAdministrator(account?.role))
     return (
       <p role="alert">Akses tidak diizinkan. Halaman ini hanya untuk Admin.</p>
     );
@@ -471,7 +469,12 @@ export function AssignmentsPage() {
                   render={
                     <Link
                       to="/users"
-                      search={{ after: "", pendingAfter: "", status: "" }}
+                      search={{
+                        q: "",
+                        after: "",
+                        pendingAfter: "",
+                        status: "",
+                      }}
                     />
                   }
                 >

@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { getPlatformProxy } from "wrangler";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 
 const bundled = await build({
@@ -41,7 +42,7 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
   const env = {
     ...proxy.env,
     TELEGRAM_CLIENT_ID: "123456",
-    ID_TELEGRAM_ADMIN_PERTAMA: owner.telegramUserId,
+    ID_TELEGRAM_OWNER_PERTAMA: owner.telegramUserId,
     AUTH_IP_LIMITER: { limit: async () => ({ success: true }) },
     AUTH_GLOBAL_LIMITER: { limit: async () => ({ success: true }) },
   };
@@ -53,9 +54,9 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
   for (const file of readdirSync(migrations)
     .filter((f) => f.endsWith(".sql"))
     .toSorted()) {
-    const statements = readFileSync(new URL(file, migrations), "utf8")
-      .replace(/^\s*--.*$/gm, "")
-      .split(";")
+    const statements = sqlStatements(
+      readFileSync(new URL(file, migrations), "utf8").replace(/^\s*--.*$/gm, "")
+    )
       .map((s) => s.trim())
       .filter(Boolean);
     await db.batch(statements.map((sql) => db.prepare(sql)));
@@ -66,6 +67,7 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
       [
         "web_sessions",
         "web_login_challenges",
+        "first_owner_bootstrap",
         "first_admin_bootstrap",
         "demo_user_ownership",
         "access_audit",
@@ -118,7 +120,8 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
   const assertSingleton = async () => {
     assert.equal(await count("users"), 1);
     assert.equal(await count("telegram_identities"), 1);
-    assert.equal(await count("first_admin_bootstrap"), 1);
+    assert.equal(await count("first_owner_bootstrap"), 1);
+    assert.equal(await count("first_admin_bootstrap"), 0);
     assert.equal(await count("access_audit"), 1);
     assert.equal(
       (await db.prepare("PRAGMA foreign_key_check").all()).results.length,
@@ -132,7 +135,7 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
       const response = await login();
       assert.equal(response.status, 200);
       const session = await response.json();
-      assert.equal(session.account.role, "admin");
+      assert.equal(session.account.role, "owner");
       assert.equal(session.account.demo, undefined);
       const bot = botService(env);
       const account = await bot.me(owner);
@@ -191,7 +194,7 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
   );
   await t.test("pre-existing identity is never silently promoted", async () => {
     await reset();
-    await botService({ ...env, ID_TELEGRAM_ADMIN_PERTAMA: "" }).register(owner);
+    await botService({ ...env, ID_TELEGRAM_OWNER_PERTAMA: "" }).register(owner);
     await assert.rejects(botService(env).me(owner), /bootstrap conflict/);
     assert.equal((await login()).status, 503);
     const account = await db.prepare("SELECT status, role FROM users").first();
@@ -226,14 +229,47 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
     async () => {
       await reset();
       await botService(env).register(owner);
-      await db.prepare("UPDATE users SET status='disabled'").run();
-      await assert.rejects(botService(env).me(owner), /bootstrap conflict/);
-      assert.equal((await login()).status, 503);
+      await assert.rejects(
+        db.prepare("UPDATE users SET status='disabled'").run(),
+        /last_active_owner/
+      );
+      const second = { telegramUserId: "999991" };
+      await botService(env).register(second);
       assert.equal(
-        (await db.prepare("SELECT status FROM users").first()).status,
+        (
+          await botService(env).approve(owner, {
+            telegramUserId: second.telegramUserId,
+            role: "owner",
+          })
+        ).ok,
+        true
+      );
+      assert.equal(
+        (
+          await botService(env).disable(second, {
+            telegramUserId: owner.telegramUserId,
+          })
+        ).ok,
+        true
+      );
+      assert.equal((await botService(env).me(owner)).data.status, "disabled");
+      assert.equal((await login()).status, 401);
+      assert.equal(
+        (
+          await db
+            .prepare(
+              "SELECT status FROM users WHERE id=(SELECT user_id FROM first_owner_bootstrap)"
+            )
+            .first()
+        ).status,
         "disabled"
       );
-      await assertSingleton();
+      assert.equal(await count("first_owner_bootstrap"), 1);
+      assert.equal(await count("users"), 2);
+      assert.deepEqual(
+        (await db.prepare("PRAGMA foreign_key_check").all()).results,
+        []
+      );
     }
   );
   await t.test(
@@ -249,11 +285,11 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
         ),
       ]);
       const result = await botService(env).register(owner);
-      assert.equal(result.data.role, "admin");
+      assert.equal(result.data.role, "owner");
       assert.notEqual(result.data.id, "sandbox");
       assert.equal(await count("users"), 2);
       assert.equal(await count("telegram_identities"), 1);
-      assert.equal(await count("first_admin_bootstrap"), 1);
+      assert.equal(await count("first_owner_bootstrap"), 1);
       assert.equal(
         (
           await db
@@ -266,10 +302,42 @@ test("one-time first Admin initialization through verified Web and trusted Bot a
       );
     }
   );
+  await t.test(
+    "changing the configured initial ID cannot create another Owner after initialization",
+    async () => {
+      await reset();
+      await botService(env).register(owner);
+      const changed = botService({
+        ...env,
+        ID_TELEGRAM_OWNER_PERTAMA: "999992",
+      });
+      const account = await changed.register({ telegramUserId: "999992" });
+      assert.equal(account.data.status, "pending");
+      assert.equal(account.data.role, null);
+      assert.equal(
+        (
+          await db
+            .prepare(
+              "SELECT count(*) AS n FROM users WHERE role='owner' AND status='active'"
+            )
+            .first()
+        ).n,
+        1
+      );
+      assert.equal(
+        (
+          await db
+            .prepare("SELECT telegram_user_id FROM first_owner_bootstrap")
+            .first()
+        ).telegram_user_id,
+        owner.telegramUserId
+      );
+    }
+  );
   await t.test("malformed bootstrap configuration fails closed", async () => {
     await reset();
     await assert.rejects(
-      botService({ ...env, ID_TELEGRAM_ADMIN_PERTAMA: "0871331604" }).register(
+      botService({ ...env, ID_TELEGRAM_OWNER_PERTAMA: "0871331604" }).register(
         owner
       ),
       /Invalid ID_TELEGRAM/

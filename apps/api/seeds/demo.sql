@@ -21,6 +21,7 @@ WHERE sales_force.demo_only = 0
       OR EXISTS (SELECT 1 FROM telegram_identities WHERE user_id = owner.id)));
 
 WITH personas(id,name,status,role) AS (VALUES
+ ('demo-owner-01','Pemilik Demo','active','owner'),
  ('demo-admin-01','Budi Santoso','active','admin'),
  ('demo-admin-02','Rina Handayani','active','admin'),
  ('demo-supervisor-01','Agus Setiawan','active','supervisor'),

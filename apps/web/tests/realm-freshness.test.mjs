@@ -130,21 +130,27 @@ test("session scope includes realm/account/role/generation without tokens, and o
     module.exports
   );
   const session = module.exports;
+  assert.equal(
+    session.safeReturn("/stock-reports/new"),
+    "/stock-reports/new",
+    "legacy bookmarks survive authentication before canonical redirection"
+  );
+  assert.equal(session.safeReturn("//evil.example"), "/overview");
   let generation = 0,
     realm = "demo",
     role = "admin",
-    release;
+    writable = true,
+    release,
+    lastSignal;
   const account = () => ({
     id: "identical-user",
     name: "Akun",
     role,
     salesForceId: null,
     realm,
-    ...(realm === "demo"
-      ? { demo: { environment: "local", writable: true } }
-      : {}),
+    ...(realm === "demo" ? { demo: { environment: "local", writable } } : {}),
   });
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
     const path = new URL(url).pathname;
     if (path === "/auth/demo/login" || path === "/auth/telegram")
       return Response.json({
@@ -153,8 +159,14 @@ test("session scope includes realm/account/role/generation without tokens, and o
         account: account(),
       });
     if (path === "/auth/me") return Response.json({ account: account() });
-    return new Promise((resolve) => {
+    lastSignal = options.signal;
+    return new Promise((resolve, reject) => {
       release = resolve;
+      options.signal.addEventListener(
+        "abort",
+        () => reject(options.signal.reason),
+        { once: true }
+      );
     });
   };
   await session.finishDemoLogin("identical-user");
@@ -169,9 +181,26 @@ test("session scope includes realm/account/role/generation without tokens, and o
   release(Response.json([{ name: "Old demo data" }]));
   await assert.rejects(pending, session.SessionChangedError);
   assert.equal(session.currentAccount().realm, "real");
+  const staleRole = session.api("/products");
   role = "supervisor";
   await session.restoreSession();
   assert.notEqual(session.accountCacheKey(), realScope);
+  release(Response.json([{ name: "Old Admin data" }]));
+  await assert.rejects(
+    staleRole,
+    session.SessionChangedError,
+    "role changes reject old data even with an unchanged credential"
+  );
+  const controller = new AbortController(),
+    cancelled = session.api("/products", { signal: controller.signal });
+  assert.notEqual(
+    lastSignal,
+    controller.signal,
+    "caller cancellation composes with the request timeout"
+  );
+  controller.abort(new DOMException("cancelled", "AbortError"));
+  assert.equal(lastSignal.aborted, true);
+  await assert.rejects(cancelled, (error) => error.name === "AbortError");
   const before = session.accountCacheKey();
   await session.finishLogin("verified-elsewhere", "fresh-challenge");
   assert.notEqual(
@@ -179,6 +208,15 @@ test("session scope includes realm/account/role/generation without tokens, and o
     before,
     "new credential generation invalidates same-account state"
   );
+  realm = "demo";
+  await session.finishDemoLogin("identical-user");
+  const staleWritable = session.api("/products"),
+    writableScope = session.accountCacheKey();
+  writable = false;
+  await session.restoreSession();
+  assert.notEqual(session.accountCacheKey(), writableScope);
+  release(Response.json([{ name: "Old writable context" }]));
+  await assert.rejects(staleWritable, session.SessionChangedError);
   session.clearSession();
   assert.equal(session.currentAccount(), null);
   assert.match(session.accountCacheKey(), /^anonymous:/);

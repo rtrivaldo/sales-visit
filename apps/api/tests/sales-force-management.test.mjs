@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { masterReferences } from "../src/sales-force-management.ts";
 import { hashToken } from "../src/web-auth.ts";
@@ -22,9 +23,9 @@ async function setup(t) {
   const dir = new URL("../../../packages/db/migrations/", import.meta.url);
   const migrate = (file) =>
     db.batch(
-      readFileSync(new URL(file, dir), "utf8")
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(
+        readFileSync(new URL(file, dir), "utf8").replace(/^\s*--.*$/gm, "")
+      )
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -32,7 +33,9 @@ async function setup(t) {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".sql"))
     .toSorted();
-  for (const file of files.filter((f) => !f.startsWith("0009_")))
+  for (const file of files.filter(
+    (f) => !f.startsWith("0009_") && !f.startsWith("0022_")
+  ))
     await migrate(file);
   const run = (sql, ...args) =>
     db
@@ -74,7 +77,9 @@ async function setup(t) {
   );
   // Apply additive migration to populated pre-A2 schema, not just an empty DB.
   const before = await db.prepare("SELECT * FROM visits").all();
-  for (const file of files.filter((f) => f.startsWith("0009_")))
+  for (const file of files.filter(
+    (f) => f.startsWith("0009_") || f.startsWith("0022_")
+  ))
     await migrate(file);
   assert.deepEqual(
     (await db.prepare("SELECT * FROM visits").all()).results,

@@ -13,4 +13,4 @@ TELEGRAM_CLIENT_ID=""
 # Optional controlled first real Admin initialization, after verified Telegram
 # authentication only. Active deployment uses 871331604; use a synthetic verified
 # identity in disposable tests. Empty disables bootstrap. Never use for recovery.
-ID_TELEGRAM_ADMIN_PERTAMA=""
+ID_TELEGRAM_OWNER_PERTAMA=""

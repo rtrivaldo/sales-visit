@@ -28,6 +28,16 @@ function keyboard(draft: VisitDraftView) {
       .text("Batalkan", buttonData(draft, "x"));
   if (["submitted", "cancelled", "expired", "submitting"].includes(draft.step))
     return undefined;
+  if (draft.step === "stockChoice")
+    return buttons
+      .text("Ya", buttonData(draft, "y"))
+      .text("Lewati", buttonData(draft, "n"))
+      .row()
+      .text("Batalkan", buttonData(draft, "x"));
+  if (draft.step === "stockItems")
+    return buttons
+      .text("Selesai", buttonData(draft, "d"))
+      .text("Batalkan", buttonData(draft, "x"));
   const question = visitQuestions.find(
     ([key]) => draft.payload[key] === undefined
   );
@@ -115,7 +125,13 @@ async function render(
     );
   else if (draft.step === "outlet")
     blocks.push(
-      "Langkah 1/18 — Masukkan ID Outlet:\nNama outlet akan diambil otomatis. /batal untuk membatalkan."
+      "Langkah 1/19 — Masukkan ID Outlet:\nNama outlet akan diambil otomatis. /batal untuk membatalkan."
+    );
+  else if (draft.step === "stockChoice")
+    blocks.push("Apakah ingin menyertakan laporan stok?");
+  else if (draft.step === "stockItems")
+    blocks.push(
+      `Laporan Stok — masukkan ID_PRODUK JUMLAH (bilangan bulat nol atau lebih). Ulangi untuk produk berikutnya; kirim Selesai setelah minimal satu produk. ID produk lain tetap dapat digunakan.\n${(draft.payload.stockCatalog ?? []).map((p) => `${p.id} — ${p.name}`).join("\n")}\nTerisi: ${(draft.payload.stockItems ?? []).map((i) => `${i.productId}: ${i.quantity}`).join(", ") || "belum ada"}`
     );
   else if (draft.step === "review") {
     const date = new Intl.DateTimeFormat("id-ID", {
@@ -124,7 +140,7 @@ async function render(
       timeStyle: "short",
     }).format(new Date(draft.payload.visitedAt!));
     blocks.push(
-      `Langkah 18/18 — 📋 ${draft.simulation ? "KONFIRMASI SIMULASI" : "KONFIRMASI KUNJUNGAN SALES"}\n\nOutlet ID: ${draft.payload.outletBusinessId ?? draft.payload.outletId}\nNama Outlet: ${draft.payload.outletName}\nTanggal: ${date} WIB\n${visitReportSummary({ ...draft.payload, ...reportingCalendar(draft.payload.visitedAt!) })}\n\nApakah data sudah benar?\nKetik Y untuk ${draft.simulation ? "mengonfirmasi simulasi" : "menyimpan"} atau N untuk membatalkan, atau gunakan tombol.`
+      `Langkah 19/19 — 📋 ${draft.simulation ? "KONFIRMASI SIMULASI" : "KONFIRMASI KUNJUNGAN SALES"}\n\nOutlet ID: ${draft.payload.outletBusinessId ?? draft.payload.outletId}\nNama Outlet: ${draft.payload.outletName}\nTanggal: ${date} WIB\n${visitReportSummary({ ...draft.payload, ...reportingCalendar(draft.payload.visitedAt!) })}\n\nApakah data sudah benar?\nKetik Y untuk ${draft.simulation ? "mengonfirmasi simulasi" : "menyimpan"} atau N untuk membatalkan, atau gunakan tombol.`
     );
   } else {
     const index = visitQuestions.findIndex(
@@ -134,10 +150,10 @@ async function render(
     if (question) {
       if (question[0] === "reportingWeek")
         blocks.push(
-          `Langkah 2/18 — Outlet ditemukan.\n\nID Outlet: ${draft.payload.outletBusinessId ?? draft.payload.outletId}\nNama Outlet: ${draft.payload.outletName}`
+          `Langkah 2/19 — Outlet ditemukan.\n\nID Outlet: ${draft.payload.outletBusinessId ?? draft.payload.outletId}\nNama Outlet: ${draft.payload.outletName}`
         );
       blocks.push(
-        `Langkah ${index + 3}/18 — ${
+        `Langkah ${index + 3}/19 — ${
           question[2] === "week"
             ? "Pilih periode kunjungan:\n\n1. Minggu ke-1\n2. Minggu ke-2\n3. Minggu ke-3\n4. Minggu ke-4\n\nMasukkan angka 1–4 atau gunakan tombol."
             : `${question[1]}:\n${question[2] === "boolean" ? "Pilih Ya atau Tidak (teks Y/N juga diterima)." : question[2] === "currency" ? "Masukkan Rupiah bulat, misalnya Rp 1.000.000. Nol diperbolehkan." : "Masukkan bilangan bulat nol atau lebih."}`
@@ -145,6 +161,13 @@ async function render(
       );
     }
   }
+  if (
+    draft?.payload.stockReport &&
+    ["review", "submitted"].includes(draft.step)
+  )
+    blocks.push(
+      `Laporan Stok\n${draft.payload.stockReport.items.map((i) => `${i.productId}: ${i.quantity}`).join("\n")}${draft.visitId ? `\nID Laporan Stok: ${draft.visitId}-stock` : ""}`
+    );
   await replyBlocks(
     ctx,
     blocks,
@@ -173,7 +196,7 @@ export function visitCommands(bot: Bot, api: BotIdentityService) {
   bot.command("batal", (ctx) => call(ctx, { action: "cancel" }));
   bot.callbackQuery(/^(vw|dv):/, async (ctx) => {
     await ctx.answerCallbackQuery().catch(() => {});
-    const match = /^(vw|dv):([0-9a-f-]{36}):([0-9]{1,16}):([1-4yncx])$/.exec(
+    const match = /^(vw|dv):([0-9a-f-]{36}):([0-9]{1,16}):([1-4yndcx])$/.exec(
       ctx.callbackQuery.data
     );
     if (!match) {
@@ -190,7 +213,9 @@ export function visitCommands(bot: Bot, api: BotIdentityService) {
         revision: Number(revision),
         action:
           choice === "c" ? "confirm" : choice === "x" ? "cancel" : "answer",
-        ...(choice === "c" || choice === "x" ? {} : { value: choice }),
+        ...(choice === "c" || choice === "x"
+          ? {}
+          : { value: choice === "d" ? "selesai" : choice }),
       });
     } catch {
       await ctx.reply(

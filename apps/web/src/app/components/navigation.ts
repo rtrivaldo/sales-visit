@@ -6,8 +6,8 @@ import {
   UsersIcon,
   UserGearIcon,
   TreeStructureIcon,
-  NotebookIcon,
 } from "@phosphor-icons/react";
+import { isAdministrator } from "@sales-visit/contracts";
 
 import type { Account } from "@/features/auth/session";
 
@@ -31,12 +31,6 @@ export const navigation = [
     group: "Ruang kerja",
   },
   {
-    title: "Buat Laporan Stok",
-    to: "/stock-reports/new",
-    icon: NotebookIcon,
-    group: "Ruang kerja",
-  },
-  {
     title: "Dashboard",
     to: "/overview",
     icon: ChartBarIcon,
@@ -46,13 +40,6 @@ export const navigation = [
     title: "Daftar Kunjungan",
     to: "/visits",
     icon: ClipboardTextIcon,
-    group: "Monitoring",
-  },
-  {
-    title: "Daftar Laporan Stok",
-    to: "/directory",
-    kind: "stock-reports",
-    icon: NotebookIcon,
     group: "Monitoring",
   },
   {
@@ -99,12 +86,7 @@ export function navigationActive(
   pathname: string,
   kind: string
 ) {
-  if ("kind" in item)
-    return (
-      (pathname === "/directory" && kind === item.kind) ||
-      (item.kind === "stock-reports" &&
-        /^\/stock-reports\/(?!new(?:\/|$))[^/]+\/?$/.test(pathname))
-    );
+  if ("kind" in item) return pathname === "/directory" && kind === item.kind;
   return (
     pathname === item.to ||
     (pathname.startsWith(`${item.to}/`) &&
@@ -128,6 +110,6 @@ export function navigationFor(role: Account["role"] | undefined) {
       : !["/workspace", "/visits/new", "/stock-reports/new"].includes(
           item.to
         ) &&
-        (item.group !== "Administrasi" || role === "admin")
+        (item.group !== "Administrasi" || isAdministrator(role))
   );
 }

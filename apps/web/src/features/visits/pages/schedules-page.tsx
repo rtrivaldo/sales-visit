@@ -5,6 +5,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,6 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { formatBusinessDate } from "@/lib/formatters";
 
 import { EntrySelect } from "../components/entry-select";
@@ -37,12 +37,12 @@ export function SchedulesPage() {
         <FieldLabel htmlFor="schedule-search">
           Cari ID atau nama outlet
         </FieldLabel>
-        <Input
+        <DebouncedSearchInput
           id="schedule-search"
           value={search.q}
-          onChange={(e) =>
+          onValueChange={(value) =>
             void navigate({
-              search: { ...search, q: e.target.value, after: "" },
+              search: { ...search, q: value, after: "" },
               replace: true,
               resetScroll: false,
             })

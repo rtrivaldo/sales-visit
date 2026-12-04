@@ -39,18 +39,22 @@ export function botService(env: Env): BotIdentityService {
     actor: BotActor,
     write: boolean,
     real: () => Promise<T>,
-    selected: (context: TelegramDemoContext) => Promise<T>
+    selected: (context: TelegramDemoContext) => Promise<T>,
+    expired?: () => Promise<T>
   ) {
     if (!botActorSchema.safeParse(actor).success)
       return { ok: false, code: "invalid" } as const;
     const context = await demo.resolve(actor);
-    if (
-      context === "expired" ||
-      (context !== "real" && write && !demoWriteEnabled(env))
-    )
+    if (context === "expired")
+      return expired ? expired() : ({ ok: false, code: "forbidden" } as const);
+    if (context !== "real" && write && !demoWriteEnabled(env))
       return { ok: false, code: "forbidden" } as const;
     return context === "real" ? real() : selected(context);
   }
+  const identityFailure = (actor: BotActor) => async () => ({
+    ok: false as const,
+    code: await demo.failure(actor),
+  });
   async function demoUsers(
     actor: BotActor,
     after = "",
@@ -149,6 +153,7 @@ export function botService(env: Env): BotIdentityService {
       "invalid_transition",
       "protected_admin",
       "last_admin",
+      "last_owner",
       "association_locked",
     ];
     return {
@@ -169,61 +174,70 @@ export function botService(env: Env): BotIdentityService {
     demoLogout: (actor) => demo.logout(actor),
     me: async (actor) =>
       (await demo.active(actor)) ? demo.me(actor) : identity.me(actor),
-    register: (actor) =>
-      dispatch(
-        actor,
-        true,
-        () => identity.register(actor),
-        async () => ({ ok: false as const, code: "forbidden" as const })
-      ),
+    register: async (actor) => {
+      if (!botActorSchema.safeParse(actor).success)
+        return { ok: false, code: "invalid" };
+      const selected = await demo.resolve(actor);
+      if (selected === "expired")
+        return { ok: false, code: await demo.failure(actor) };
+      if (selected !== "real") return { ok: false, code: "demo_active" };
+      return identity.register(actor);
+    },
     users: (actor, after) =>
       dispatch(
         actor,
         false,
         () => identity.users(actor, after),
-        () => demoUsers(actor, after)
+        () => demoUsers(actor, after),
+        identityFailure(actor)
       ),
     pending: (actor, after) =>
       dispatch(
         actor,
         false,
         () => identity.pending(actor, after),
-        () => demoUsers(actor, after, true)
+        () => demoUsers(actor, after, true),
+        identityFailure(actor)
       ),
     approve: (actor, input) =>
       dispatch(
         actor,
         true,
         () => identity.approve(actor, input),
-        (c) => demoMutation(actor, c, "approve", input)
+        (c) => demoMutation(actor, c, "approve", input),
+        identityFailure(actor)
       ),
     reject: (actor, input) =>
       dispatch(
         actor,
         true,
         () => identity.reject(actor, input),
-        (c) => demoMutation(actor, c, "reject", input)
+        (c) => demoMutation(actor, c, "reject", input),
+        identityFailure(actor)
       ),
     setRole: (actor, input) =>
       dispatch(
         actor,
         true,
         () => identity.setRole(actor, input),
-        (c) => demoMutation(actor, c, "role", input)
+        (c) => demoMutation(actor, c, "role", input),
+        identityFailure(actor)
       ),
     disable: (actor, input) =>
       dispatch(
         actor,
         true,
         () => identity.disable(actor, input),
-        (c) => demoMutation(actor, c, "disable", input)
+        (c) => demoMutation(actor, c, "disable", input),
+        identityFailure(actor)
       ),
     enable: (actor, input) =>
       dispatch(
         actor,
         true,
         () => identity.enable(actor, input),
-        (c) => demoMutation(actor, c, "enable", input)
+        (c) => demoMutation(actor, c, "enable", input),
+        identityFailure(actor)
       ),
     listOutlets: (actor, input) =>
       dispatch(

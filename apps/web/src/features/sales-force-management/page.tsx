@@ -1,6 +1,8 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import { useLoaderData, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -9,7 +11,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -32,7 +33,7 @@ export function SalesForceManagementPage() {
   const navigate = useNavigate({ from: "/master/sales-force" });
   const [message, setMessage] = useState("");
   const canWrite = !account?.demo || account.demo.writable;
-  if (account?.role !== "admin")
+  if (!isAdministrator(account?.role))
     return <p role="alert">Halaman ini hanya untuk Admin.</p>;
   return (
     <section className="flex flex-col gap-6" aria-labelledby="master-title">
@@ -59,13 +60,13 @@ export function SalesForceManagementPage() {
         <FieldLabel htmlFor="master-search">
           Cari nama atau kode Sales Force
         </FieldLabel>
-        <Input
+        <DebouncedSearchInput
           id="master-search"
           value={search.q}
           maxLength={200}
-          onChange={(e) =>
+          onValueChange={(value) =>
             void navigate({
-              search: { q: e.target.value, after: "" },
+              search: { q: value, after: "" },
               replace: true,
               resetScroll: false,
             })

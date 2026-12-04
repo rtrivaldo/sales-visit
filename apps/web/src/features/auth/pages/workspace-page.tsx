@@ -208,13 +208,23 @@ export function WorkspacePage() {
               <ul className="flex flex-col gap-3">
                 {s.recentStock.map((r) => (
                   <li key={r.id}>
-                    <Link
-                      to="/stock-reports/$reportId"
-                      params={{ reportId: r.id }}
-                      className="underline"
-                    >
-                      {r.outlet?.name ?? r.outletId}
-                    </Link>
+                    {r.visitId ? (
+                      <Link
+                        to="/visits/$visitId"
+                        params={{ visitId: r.visitId }}
+                        className="underline"
+                      >
+                        {r.outlet?.name ?? r.outletId}
+                      </Link>
+                    ) : (
+                      <Link
+                        to="/visits"
+                        hash="historical-stock"
+                        className="underline"
+                      >
+                        {r.outlet?.name ?? r.outletId}
+                      </Link>
+                    )}
                     <p className="text-muted-foreground text-sm">
                       {formatTime(r.reportedAt)} WIB
                     </p>

@@ -1,0 +1,2443 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "tables": {
+    "access_audit": {
+      "name": "access_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_user_id": {
+          "name": "target_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "before_state": {
+          "name": "before_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "after_state": {
+          "name": "after_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "access_audit_target_idx": {
+          "name": "access_audit_target_idx",
+          "columns": ["target_user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "access_audit_actor_user_id_users_id_fk": {
+          "name": "access_audit_actor_user_id_users_id_fk",
+          "tableFrom": "access_audit",
+          "tableTo": "users",
+          "columnsFrom": ["actor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "access_audit_target_user_id_users_id_fk": {
+          "name": "access_audit_target_user_id_users_id_fk",
+          "tableFrom": "access_audit",
+          "tableTo": "users",
+          "columnsFrom": ["target_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "access_audit_action_valid": {
+          "name": "access_audit_action_valid",
+          "value": "\"access_audit\".\"action\" in ('register', 'approve', 'reject', 'setrole', 'disable', 'enable')"
+        },
+        "access_audit_states_json": {
+          "name": "access_audit_states_json",
+          "value": "json_valid(\"access_audit\".\"before_state\") and json_valid(\"access_audit\".\"after_state\")"
+        },
+        "access_audit_time_integer": {
+          "name": "access_audit_time_integer",
+          "value": "typeof(\"access_audit\".\"created_at\") = 'integer'"
+        }
+      }
+    },
+    "database_metadata": {
+      "name": "database_metadata",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "realm": {
+          "name": "realm",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "maintenance": {
+          "name": "maintenance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "database_metadata_singleton": {
+          "name": "database_metadata_singleton",
+          "value": "\"database_metadata\".\"singleton\"=1"
+        },
+        "database_metadata_realm": {
+          "name": "database_metadata_realm",
+          "value": "\"database_metadata\".\"realm\" IN ('real','demo')"
+        },
+        "database_metadata_maintenance": {
+          "name": "database_metadata_maintenance",
+          "value": "\"database_metadata\".\"maintenance\" IN (0,1) AND (\"database_metadata\".\"realm\"='demo' OR \"database_metadata\".\"maintenance\"=0)"
+        }
+      }
+    },
+    "demo_fixture_state": {
+      "name": "demo_fixture_state",
+      "columns": {
+        "table_name": {
+          "name": "table_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_key": {
+          "name": "record_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_json": {
+          "name": "record_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "demo_fixture_state_table_name_record_key_pk": {
+          "columns": ["table_name", "record_key"],
+          "name": "demo_fixture_state_table_name_record_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "demo_fixture_state_table": {
+          "name": "demo_fixture_state_table",
+          "value": "\"demo_fixture_state\".\"table_name\" IN ('users','sales_force','sales_force_supervisors','outlets','products','visit_schedules','visits','stock_reports','stock_report_items')"
+        },
+        "demo_fixture_state_json": {
+          "name": "demo_fixture_state_json",
+          "value": "json_valid(\"demo_fixture_state\".\"record_json\")"
+        }
+      }
+    },
+    "demo_user_ownership": {
+      "name": "demo_user_ownership",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sandbox_identity": {
+          "name": "sandbox_identity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "demo_user_ownership_sandbox_identity_unique": {
+          "name": "demo_user_ownership_sandbox_identity_unique",
+          "columns": ["sandbox_identity"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "demo_user_ownership_user_id_users_id_fk": {
+          "name": "demo_user_ownership_user_id_users_id_fk",
+          "tableFrom": "demo_user_ownership",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "demo_write_audit": {
+      "name": "demo_write_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_user_id": {
+          "name": "effective_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_role": {
+          "name": "effective_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "demo_write_audit_target": {
+          "name": "demo_write_audit_target",
+          "columns": ["target_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "demo_write_audit_effective_user_id_users_id_fk": {
+          "name": "demo_write_audit_effective_user_id_users_id_fk",
+          "tableFrom": "demo_write_audit",
+          "tableTo": "users",
+          "columnsFrom": ["effective_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "demo_write_role": {
+          "name": "demo_write_role",
+          "value": "\"demo_write_audit\".\"effective_role\" IN ('owner','admin','supervisor','sales_force')"
+        },
+        "demo_write_environment": {
+          "name": "demo_write_environment",
+          "value": "\"demo_write_audit\".\"environment\" IN ('local','staging')"
+        },
+        "demo_write_time": {
+          "name": "demo_write_time",
+          "value": "typeof(\"demo_write_audit\".\"created_at\")='integer'"
+        }
+      }
+    },
+    "first_admin_bootstrap": {
+      "name": "first_admin_bootstrap",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "first_admin_bootstrap_user_id_unique": {
+          "name": "first_admin_bootstrap_user_id_unique",
+          "columns": ["user_id"],
+          "isUnique": true
+        },
+        "first_admin_bootstrap_telegram_user_id_unique": {
+          "name": "first_admin_bootstrap_telegram_user_id_unique",
+          "columns": ["telegram_user_id"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "first_admin_bootstrap_user_id_users_id_fk": {
+          "name": "first_admin_bootstrap_user_id_users_id_fk",
+          "tableFrom": "first_admin_bootstrap",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "first_admin_singleton": {
+          "name": "first_admin_singleton",
+          "value": "\"first_admin_bootstrap\".\"singleton\" = 1"
+        },
+        "first_admin_telegram_id": {
+          "name": "first_admin_telegram_id",
+          "value": "length(\"first_admin_bootstrap\".\"telegram_user_id\") > 0 AND \"first_admin_bootstrap\".\"telegram_user_id\" NOT GLOB '*[^0-9]*' AND substr(\"first_admin_bootstrap\".\"telegram_user_id\", 1, 1) BETWEEN '1' AND '9'"
+        }
+      }
+    },
+    "first_owner_bootstrap": {
+      "name": "first_owner_bootstrap",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "first_owner_bootstrap_user_id_unique": {
+          "name": "first_owner_bootstrap_user_id_unique",
+          "columns": ["user_id"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "first_owner_bootstrap_user_id_users_id_fk": {
+          "name": "first_owner_bootstrap_user_id_users_id_fk",
+          "tableFrom": "first_owner_bootstrap",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "first_owner_singleton": {
+          "name": "first_owner_singleton",
+          "value": "\"first_owner_bootstrap\".\"singleton\"=1"
+        },
+        "first_owner_kind": {
+          "name": "first_owner_kind",
+          "value": "\"first_owner_bootstrap\".\"kind\" IN ('fresh','upgrade')"
+        }
+      }
+    },
+    "maintenance_archive": {
+      "name": "maintenance_archive",
+      "columns": {
+        "operation_id": {
+          "name": "operation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_name": {
+          "name": "table_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_key": {
+          "name": "record_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_json": {
+          "name": "record_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch()*1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "maintenance_archive_operation_id_table_name_record_key_pk": {
+          "columns": ["operation_id", "table_name", "record_key"],
+          "name": "maintenance_archive_operation_id_table_name_record_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "maintenance_archive_json": {
+          "name": "maintenance_archive_json",
+          "value": "json_valid(\"maintenance_archive\".\"record_json\")"
+        }
+      }
+    },
+    "outlet_master_audit": {
+      "name": "outlet_master_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outlet_id": {
+          "name": "outlet_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "before": {
+          "name": "before",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "after": {
+          "name": "after",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "outlet_master_audit_outlet_idx": {
+          "name": "outlet_master_audit_outlet_idx",
+          "columns": ["outlet_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "outlet_master_audit_actor_user_id_users_id_fk": {
+          "name": "outlet_master_audit_actor_user_id_users_id_fk",
+          "tableFrom": "outlet_master_audit",
+          "tableTo": "users",
+          "columnsFrom": ["actor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "outlet_master_audit_transition": {
+          "name": "outlet_master_audit_transition",
+          "value": "(\"outlet_master_audit\".\"action\" = 'create' and \"outlet_master_audit\".\"before\" is null and \"outlet_master_audit\".\"after\" is not null) or (\"outlet_master_audit\".\"action\" = 'update' and \"outlet_master_audit\".\"before\" is not null and \"outlet_master_audit\".\"after\" is not null) or (\"outlet_master_audit\".\"action\" = 'delete' and \"outlet_master_audit\".\"before\" is not null and \"outlet_master_audit\".\"after\" is null)"
+        },
+        "outlet_master_audit_json": {
+          "name": "outlet_master_audit_json",
+          "value": "(\"outlet_master_audit\".\"before\" is null or json_valid(\"outlet_master_audit\".\"before\")) and (\"outlet_master_audit\".\"after\" is null or json_valid(\"outlet_master_audit\".\"after\"))"
+        }
+      }
+    },
+    "outlets": {
+      "name": "outlets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "demo_only": {
+          "name": "demo_only",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "business_id": {
+          "name": "business_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "no_rs": {
+          "name": "no_rs",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "outlets_business_id_nocase_idx": {
+          "name": "outlets_business_id_nocase_idx",
+          "columns": ["\"business_id\" COLLATE NOCASE"],
+          "isUnique": false
+        },
+        "outlets_business_id_unique": {
+          "name": "outlets_business_id_unique",
+          "columns": ["business_id"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "outlets_demo_only": {
+          "name": "outlets_demo_only",
+          "value": "\"outlets\".\"demo_only\" IN (0,1)"
+        },
+        "outlets_id_nonblank": {
+          "name": "outlets_id_nonblank",
+          "value": "length(trim(\"outlets\".\"id\")) > 0"
+        },
+        "outlets_name_nonblank": {
+          "name": "outlets_name_nonblank",
+          "value": "length(trim(\"outlets\".\"name\")) > 0"
+        }
+      }
+    },
+    "products": {
+      "name": "products",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "products_id_nonblank": {
+          "name": "products_id_nonblank",
+          "value": "length(trim(\"products\".\"id\")) > 0"
+        },
+        "products_name_nonblank": {
+          "name": "products_name_nonblank",
+          "value": "length(trim(\"products\".\"name\")) > 0"
+        }
+      }
+    },
+    "sales_force": {
+      "name": "sales_force",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "demo_only": {
+          "name": "demo_only",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "sales_force_id_nocase_idx": {
+          "name": "sales_force_id_nocase_idx",
+          "columns": ["\"id\" COLLATE NOCASE"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sales_force_demo_only": {
+          "name": "sales_force_demo_only",
+          "value": "\"sales_force\".\"demo_only\" IN (0,1)"
+        },
+        "sales_force_id_nonblank": {
+          "name": "sales_force_id_nonblank",
+          "value": "length(trim(\"sales_force\".\"id\")) > 0"
+        },
+        "sales_force_name_nonblank": {
+          "name": "sales_force_name_nonblank",
+          "value": "length(trim(\"sales_force\".\"name\")) > 0"
+        }
+      }
+    },
+    "sales_force_master_audit": {
+      "name": "sales_force_master_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "previous_name": {
+          "name": "previous_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "new_name": {
+          "name": "new_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "sales_force_master_audit_sf_idx": {
+          "name": "sales_force_master_audit_sf_idx",
+          "columns": ["sales_force_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sales_force_master_audit_actor_user_id_users_id_fk": {
+          "name": "sales_force_master_audit_actor_user_id_users_id_fk",
+          "tableFrom": "sales_force_master_audit",
+          "tableTo": "users",
+          "columnsFrom": ["actor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sales_force_master_audit_transition": {
+          "name": "sales_force_master_audit_transition",
+          "value": "(\"sales_force_master_audit\".\"action\" = 'create' and \"sales_force_master_audit\".\"previous_name\" is null and \"sales_force_master_audit\".\"new_name\" is not null) or (\"sales_force_master_audit\".\"action\" = 'rename' and \"sales_force_master_audit\".\"previous_name\" is not null and \"sales_force_master_audit\".\"new_name\" is not null and \"sales_force_master_audit\".\"previous_name\" <> \"sales_force_master_audit\".\"new_name\") or (\"sales_force_master_audit\".\"action\" = 'delete' and \"sales_force_master_audit\".\"previous_name\" is not null and \"sales_force_master_audit\".\"new_name\" is null)"
+        }
+      }
+    },
+    "sales_force_supervisors": {
+      "name": "sales_force_supervisors",
+      "columns": {
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "supervisor_user_id": {
+          "name": "supervisor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "sales_force_supervisors_user_idx": {
+          "name": "sales_force_supervisors_user_idx",
+          "columns": ["supervisor_user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sales_force_supervisors_sales_force_id_sales_force_id_fk": {
+          "name": "sales_force_supervisors_sales_force_id_sales_force_id_fk",
+          "tableFrom": "sales_force_supervisors",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "sales_force_supervisors_supervisor_user_id_users_id_fk": {
+          "name": "sales_force_supervisors_supervisor_user_id_users_id_fk",
+          "tableFrom": "sales_force_supervisors",
+          "tableTo": "users",
+          "columnsFrom": ["supervisor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "stock_report_items": {
+      "name": "stock_report_items",
+      "columns": {
+        "stock_report_id": {
+          "name": "stock_report_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "stock_report_items_product_idx": {
+          "name": "stock_report_items_product_idx",
+          "columns": ["product_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "stock_report_items_stock_report_id_stock_reports_id_fk": {
+          "name": "stock_report_items_stock_report_id_stock_reports_id_fk",
+          "tableFrom": "stock_report_items",
+          "tableTo": "stock_reports",
+          "columnsFrom": ["stock_report_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "stock_report_items_product_id_products_id_fk": {
+          "name": "stock_report_items_product_id_products_id_fk",
+          "tableFrom": "stock_report_items",
+          "tableTo": "products",
+          "columnsFrom": ["product_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "stock_report_items_stock_report_id_product_id_pk": {
+          "columns": ["stock_report_id", "product_id"],
+          "name": "stock_report_items_stock_report_id_product_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "stock_report_items_quantity_valid": {
+          "name": "stock_report_items_quantity_valid",
+          "value": "typeof(\"stock_report_items\".\"quantity\") = 'integer' and \"stock_report_items\".\"quantity\" >= 0 and \"stock_report_items\".\"quantity\" <= 9007199254740991"
+        }
+      }
+    },
+    "stock_reports": {
+      "name": "stock_reports",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outlet_id": {
+          "name": "outlet_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reporter_sales_force_id": {
+          "name": "reporter_sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "visit_id": {
+          "name": "visit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reported_at": {
+          "name": "reported_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submission_channel": {
+          "name": "submission_channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "stock_reports_outlet_time_idx": {
+          "name": "stock_reports_outlet_time_idx",
+          "columns": ["outlet_id", "reported_at"],
+          "isUnique": false
+        },
+        "stock_reports_reporter_time_idx": {
+          "name": "stock_reports_reporter_time_idx",
+          "columns": ["reporter_sales_force_id", "reported_at"],
+          "isUnique": false
+        },
+        "stock_reports_visit_outlet_idx": {
+          "name": "stock_reports_visit_outlet_idx",
+          "columns": ["visit_id", "outlet_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "stock_reports_outlet_id_outlets_id_fk": {
+          "name": "stock_reports_outlet_id_outlets_id_fk",
+          "tableFrom": "stock_reports",
+          "tableTo": "outlets",
+          "columnsFrom": ["outlet_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "stock_reports_reporter_sales_force_id_sales_force_id_fk": {
+          "name": "stock_reports_reporter_sales_force_id_sales_force_id_fk",
+          "tableFrom": "stock_reports",
+          "tableTo": "sales_force",
+          "columnsFrom": ["reporter_sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "stock_reports_visit_outlet_fk": {
+          "name": "stock_reports_visit_outlet_fk",
+          "tableFrom": "stock_reports",
+          "tableTo": "visits",
+          "columnsFrom": ["visit_id", "outlet_id"],
+          "columnsTo": ["id", "outlet_id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "stock_reports_id_nonblank": {
+          "name": "stock_reports_id_nonblank",
+          "value": "length(trim(\"stock_reports\".\"id\")) > 0"
+        },
+        "stock_reports_channel_valid": {
+          "name": "stock_reports_channel_valid",
+          "value": "\"stock_reports\".\"submission_channel\" in ('web', 'telegram')"
+        },
+        "stock_reports_time_integer": {
+          "name": "stock_reports_time_integer",
+          "value": "typeof(\"stock_reports\".\"reported_at\") = 'integer'"
+        }
+      }
+    },
+    "supervisor_assignment_audit": {
+      "name": "supervisor_assignment_audit",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "previous_supervisor_user_id": {
+          "name": "previous_supervisor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "new_supervisor_user_id": {
+          "name": "new_supervisor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "supervisor_assignment_audit_sf_idx": {
+          "name": "supervisor_assignment_audit_sf_idx",
+          "columns": ["sales_force_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "supervisor_assignment_audit_actor_user_id_users_id_fk": {
+          "name": "supervisor_assignment_audit_actor_user_id_users_id_fk",
+          "tableFrom": "supervisor_assignment_audit",
+          "tableTo": "users",
+          "columnsFrom": ["actor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "supervisor_assignment_audit_sales_force_id_sales_force_id_fk": {
+          "name": "supervisor_assignment_audit_sales_force_id_sales_force_id_fk",
+          "tableFrom": "supervisor_assignment_audit",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "supervisor_assignment_audit_previous_supervisor_user_id_users_id_fk": {
+          "name": "supervisor_assignment_audit_previous_supervisor_user_id_users_id_fk",
+          "tableFrom": "supervisor_assignment_audit",
+          "tableTo": "users",
+          "columnsFrom": ["previous_supervisor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "supervisor_assignment_audit_new_supervisor_user_id_users_id_fk": {
+          "name": "supervisor_assignment_audit_new_supervisor_user_id_users_id_fk",
+          "tableFrom": "supervisor_assignment_audit",
+          "tableTo": "users",
+          "columnsFrom": ["new_supervisor_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "supervisor_assignment_audit_transition": {
+          "name": "supervisor_assignment_audit_transition",
+          "value": "(\"supervisor_assignment_audit\".\"action\" = 'assign' and \"supervisor_assignment_audit\".\"previous_supervisor_user_id\" is null and \"supervisor_assignment_audit\".\"new_supervisor_user_id\" is not null) or (\"supervisor_assignment_audit\".\"action\" = 'reassign' and \"supervisor_assignment_audit\".\"previous_supervisor_user_id\" is not null and \"supervisor_assignment_audit\".\"new_supervisor_user_id\" is not null and \"supervisor_assignment_audit\".\"previous_supervisor_user_id\" <> \"supervisor_assignment_audit\".\"new_supervisor_user_id\") or (\"supervisor_assignment_audit\".\"action\" = 'unassign' and \"supervisor_assignment_audit\".\"previous_supervisor_user_id\" is not null and \"supervisor_assignment_audit\".\"new_supervisor_user_id\" is null)"
+        }
+      }
+    },
+    "telegram_demo_sessions": {
+      "name": "telegram_demo_sessions",
+      "columns": {
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_key": {
+          "name": "session_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "telegram_demo_sessions_user_id_users_id_fk": {
+          "name": "telegram_demo_sessions_user_id_users_id_fk",
+          "tableFrom": "telegram_demo_sessions",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "telegram_demo_session_duration": {
+          "name": "telegram_demo_session_duration",
+          "value": "\"telegram_demo_sessions\".\"expires_at\" = \"telegram_demo_sessions\".\"created_at\" + 3600000"
+        }
+      }
+    },
+    "telegram_demo_visit_drafts": {
+      "name": "telegram_demo_visit_drafts",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_key": {
+          "name": "session_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "visit_id": {
+          "name": "visit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "submission_key": {
+          "name": "submission_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_message": {
+          "name": "last_message",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "telegram_demo_visit_drafts_user_id_telegram_demo_sessions_telegram_user_id_fk": {
+          "name": "telegram_demo_visit_drafts_user_id_telegram_demo_sessions_telegram_user_id_fk",
+          "tableFrom": "telegram_demo_visit_drafts",
+          "tableTo": "telegram_demo_sessions",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["telegram_user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "telegram_demo_visit_drafts_visit_id_visits_id_fk": {
+          "name": "telegram_demo_visit_drafts_visit_id_visits_id_fk",
+          "tableFrom": "telegram_demo_visit_drafts",
+          "tableTo": "visits",
+          "columnsFrom": ["visit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "demo_visit_step": {
+          "name": "demo_visit_step",
+          "value": "\"telegram_demo_visit_drafts\".\"step\" IN ('outlet','time','notes','followUp','stockChoice','stockItems','review','submitting','submitted','cancelled','expired')"
+        },
+        "demo_visit_payload": {
+          "name": "demo_visit_payload",
+          "value": "json_valid(\"telegram_demo_visit_drafts\".\"payload\")"
+        },
+        "demo_visit_revision": {
+          "name": "demo_visit_revision",
+          "value": "typeof(\"telegram_demo_visit_drafts\".\"revision\")='integer' AND \"telegram_demo_visit_drafts\".\"revision\">=0"
+        },
+        "demo_visit_message": {
+          "name": "demo_visit_message",
+          "value": "typeof(\"telegram_demo_visit_drafts\".\"last_message\")='integer' AND \"telegram_demo_visit_drafts\".\"last_message\">0"
+        },
+        "demo_visit_keys": {
+          "name": "demo_visit_keys",
+          "value": "length(\"telegram_demo_visit_drafts\".\"session_key\")>0 AND length(\"telegram_demo_visit_drafts\".\"submission_key\")>0"
+        }
+      }
+    },
+    "telegram_identities": {
+      "name": "telegram_identities",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_name": {
+          "name": "last_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "telegram_identities_telegram_user_unique": {
+          "name": "telegram_identities_telegram_user_unique",
+          "columns": ["telegram_user_id"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "telegram_identities_user_id_users_id_fk": {
+          "name": "telegram_identities_user_id_users_id_fk",
+          "tableFrom": "telegram_identities",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "telegram_identities_id_canonical": {
+          "name": "telegram_identities_id_canonical",
+          "value": "typeof(\"telegram_identities\".\"telegram_user_id\") = 'text' and \"telegram_identities\".\"telegram_user_id\" glob '[1-9]*' and \"telegram_identities\".\"telegram_user_id\" not glob '*[^0-9]*' and instr(\"telegram_identities\".\"telegram_user_id\", char(0)) = 0"
+        },
+        "telegram_identities_timestamps_integer": {
+          "name": "telegram_identities_timestamps_integer",
+          "value": "typeof(\"telegram_identities\".\"created_at\") = 'integer' and typeof(\"telegram_identities\".\"updated_at\") = 'integer'"
+        }
+      }
+    },
+    "telegram_realm_routes": {
+      "name": "telegram_realm_routes",
+      "columns": {
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_key": {
+          "name": "session_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "telegram_visit_drafts": {
+      "name": "telegram_visit_drafts",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submission_key": {
+          "name": "submission_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_message": {
+          "name": "last_message",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "visit_id": {
+          "name": "visit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "telegram_visit_drafts_key_unique": {
+          "name": "telegram_visit_drafts_key_unique",
+          "columns": ["submission_key"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "telegram_visit_drafts_user_id_users_id_fk": {
+          "name": "telegram_visit_drafts_user_id_users_id_fk",
+          "tableFrom": "telegram_visit_drafts",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "telegram_visit_drafts_sales_force_id_sales_force_id_fk": {
+          "name": "telegram_visit_drafts_sales_force_id_sales_force_id_fk",
+          "tableFrom": "telegram_visit_drafts",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "telegram_visit_drafts_visit_id_visits_id_fk": {
+          "name": "telegram_visit_drafts_visit_id_visits_id_fk",
+          "tableFrom": "telegram_visit_drafts",
+          "tableTo": "visits",
+          "columnsFrom": ["visit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "telegram_visit_drafts_step_valid": {
+          "name": "telegram_visit_drafts_step_valid",
+          "value": "\"telegram_visit_drafts\".\"step\" in ('outlet','time','notes','followUp','stockChoice','stockItems','review','submitting','submitted','cancelled','expired')"
+        },
+        "telegram_visit_drafts_payload_json": {
+          "name": "telegram_visit_drafts_payload_json",
+          "value": "json_valid(\"telegram_visit_drafts\".\"payload\")"
+        },
+        "telegram_visit_drafts_revision_valid": {
+          "name": "telegram_visit_drafts_revision_valid",
+          "value": "typeof(\"telegram_visit_drafts\".\"revision\") = 'integer' and \"telegram_visit_drafts\".\"revision\" >= 0"
+        },
+        "telegram_visit_drafts_message_valid": {
+          "name": "telegram_visit_drafts_message_valid",
+          "value": "typeof(\"telegram_visit_drafts\".\"last_message\") = 'integer' and \"telegram_visit_drafts\".\"last_message\" > 0"
+        },
+        "telegram_visit_drafts_expiry_valid": {
+          "name": "telegram_visit_drafts_expiry_valid",
+          "value": "typeof(\"telegram_visit_drafts\".\"expires_at\") = 'integer'"
+        }
+      }
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(lower(hex(randomblob(16))))"
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "users_sales_force_idx": {
+          "name": "users_sales_force_idx",
+          "columns": ["sales_force_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "users_sales_force_id_sales_force_id_fk": {
+          "name": "users_sales_force_id_sales_force_id_fk",
+          "tableFrom": "users",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "users_id_nonblank": {
+          "name": "users_id_nonblank",
+          "value": "length(trim(\"users\".\"id\")) > 0"
+        },
+        "users_status_valid": {
+          "name": "users_status_valid",
+          "value": "\"users\".\"status\" in ('pending', 'active', 'rejected', 'disabled')"
+        },
+        "users_role_valid": {
+          "name": "users_role_valid",
+          "value": "\"users\".\"role\" is null or \"users\".\"role\" in ('owner','admin', 'supervisor', 'sales_force')"
+        },
+        "users_approved_role_required": {
+          "name": "users_approved_role_required",
+          "value": "\"users\".\"status\" not in ('active', 'disabled') or \"users\".\"role\" is not null"
+        },
+        "users_timestamps_integer": {
+          "name": "users_timestamps_integer",
+          "value": "typeof(\"users\".\"created_at\") = 'integer' and typeof(\"users\".\"updated_at\") = 'integer'"
+        }
+      }
+    },
+    "visit_schedules": {
+      "name": "visit_schedules",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outlet_id": {
+          "name": "outlet_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "demo_only": {
+          "name": "demo_only",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "visit_schedules_outlet_idx": {
+          "name": "visit_schedules_outlet_idx",
+          "columns": ["outlet_id"],
+          "isUnique": false
+        },
+        "visit_schedules_weekday_idx": {
+          "name": "visit_schedules_weekday_idx",
+          "columns": ["weekday"],
+          "isUnique": false
+        },
+        "visit_schedules_assignment_unique": {
+          "name": "visit_schedules_assignment_unique",
+          "columns": ["sales_force_id", "outlet_id", "weekday"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "visit_schedules_sales_force_id_sales_force_id_fk": {
+          "name": "visit_schedules_sales_force_id_sales_force_id_fk",
+          "tableFrom": "visit_schedules",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "visit_schedules_outlet_id_outlets_id_fk": {
+          "name": "visit_schedules_outlet_id_outlets_id_fk",
+          "tableFrom": "visit_schedules",
+          "tableTo": "outlets",
+          "columnsFrom": ["outlet_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "visit_schedules_demo_only": {
+          "name": "visit_schedules_demo_only",
+          "value": "\"visit_schedules\".\"demo_only\" IN (0,1)"
+        },
+        "visit_schedules_id_nonblank": {
+          "name": "visit_schedules_id_nonblank",
+          "value": "length(trim(\"visit_schedules\".\"id\")) > 0"
+        },
+        "visit_schedules_weekday_valid": {
+          "name": "visit_schedules_weekday_valid",
+          "value": "typeof(\"visit_schedules\".\"weekday\") = 'integer' and \"visit_schedules\".\"weekday\" between 1 and 7"
+        },
+        "visit_schedules_timestamps_integer": {
+          "name": "visit_schedules_timestamps_integer",
+          "value": "typeof(\"visit_schedules\".\"created_at\") = 'integer' and typeof(\"visit_schedules\".\"updated_at\") = 'integer'"
+        }
+      }
+    },
+    "visits": {
+      "name": "visits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reporting_week": {
+          "name": "reporting_week",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reporting_month": {
+          "name": "reporting_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reporting_year": {
+          "name": "reporting_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "digipos_balance": {
+          "name": "digipos_balance",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "perdana_sa_stock": {
+          "name": "perdana_sa_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "perdana_sa_selling": {
+          "name": "perdana_sa_selling",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "perdana_sa_sellout": {
+          "name": "perdana_sa_sellout",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_data_stock": {
+          "name": "vf_data_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_data_selling": {
+          "name": "vf_data_selling",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_data_sellout": {
+          "name": "vf_data_sellout",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_voice_stock": {
+          "name": "vf_voice_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_voice_selling": {
+          "name": "vf_voice_selling",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vf_voice_sellout": {
+          "name": "vf_voice_sellout",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_cvm_active": {
+          "name": "is_cvm_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_voice_active": {
+          "name": "is_voice_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_digital_active": {
+          "name": "is_digital_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "total_purchase": {
+          "name": "total_purchase",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "outlet_id": {
+          "name": "outlet_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "visited_at": {
+          "name": "visited_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submission_channel": {
+          "name": "submission_channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "follow_up": {
+          "name": "follow_up",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "visits_outlet_time_idx": {
+          "name": "visits_outlet_time_idx",
+          "columns": ["outlet_id", "visited_at"],
+          "isUnique": false
+        },
+        "visits_sales_force_time_idx": {
+          "name": "visits_sales_force_time_idx",
+          "columns": ["sales_force_id", "visited_at"],
+          "isUnique": false
+        },
+        "visits_id_outlet_unique": {
+          "name": "visits_id_outlet_unique",
+          "columns": ["id", "outlet_id"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "visits_outlet_id_outlets_id_fk": {
+          "name": "visits_outlet_id_outlets_id_fk",
+          "tableFrom": "visits",
+          "tableTo": "outlets",
+          "columnsFrom": ["outlet_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "visits_sales_force_id_sales_force_id_fk": {
+          "name": "visits_sales_force_id_sales_force_id_fk",
+          "tableFrom": "visits",
+          "tableTo": "sales_force",
+          "columnsFrom": ["sales_force_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "visits_id_nonblank": {
+          "name": "visits_id_nonblank",
+          "value": "length(trim(\"visits\".\"id\")) > 0"
+        },
+        "visits_reporting_week_valid": {
+          "name": "visits_reporting_week_valid",
+          "value": "\"visits\".\"reporting_week\" is null or (typeof(\"visits\".\"reporting_week\") = 'integer' and \"visits\".\"reporting_week\" between 1 and 4)"
+        },
+        "visits_reporting_month_valid": {
+          "name": "visits_reporting_month_valid",
+          "value": "\"visits\".\"reporting_month\" is null or (typeof(\"visits\".\"reporting_month\") = 'integer' and \"visits\".\"reporting_month\" between 1 and 12)"
+        },
+        "visits_reporting_year_valid": {
+          "name": "visits_reporting_year_valid",
+          "value": "\"visits\".\"reporting_year\" is null or (typeof(\"visits\".\"reporting_year\") = 'integer' and \"visits\".\"reporting_year\" between 1 and 9999)"
+        },
+        "visits_digipos_balance_valid": {
+          "name": "visits_digipos_balance_valid",
+          "value": "\"visits\".\"digipos_balance\" is null or (typeof(\"visits\".\"digipos_balance\") = 'integer' and \"visits\".\"digipos_balance\" between 0 and 9007199254740991)"
+        },
+        "visits_perdana_sa_stock_valid": {
+          "name": "visits_perdana_sa_stock_valid",
+          "value": "\"visits\".\"perdana_sa_stock\" is null or (typeof(\"visits\".\"perdana_sa_stock\") = 'integer' and \"visits\".\"perdana_sa_stock\" between 0 and 9007199254740991)"
+        },
+        "visits_perdana_sa_selling_valid": {
+          "name": "visits_perdana_sa_selling_valid",
+          "value": "\"visits\".\"perdana_sa_selling\" is null or (typeof(\"visits\".\"perdana_sa_selling\") = 'integer' and \"visits\".\"perdana_sa_selling\" between 0 and 9007199254740991)"
+        },
+        "visits_perdana_sa_sellout_valid": {
+          "name": "visits_perdana_sa_sellout_valid",
+          "value": "\"visits\".\"perdana_sa_sellout\" is null or (typeof(\"visits\".\"perdana_sa_sellout\") = 'integer' and \"visits\".\"perdana_sa_sellout\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_data_stock_valid": {
+          "name": "visits_vf_data_stock_valid",
+          "value": "\"visits\".\"vf_data_stock\" is null or (typeof(\"visits\".\"vf_data_stock\") = 'integer' and \"visits\".\"vf_data_stock\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_data_selling_valid": {
+          "name": "visits_vf_data_selling_valid",
+          "value": "\"visits\".\"vf_data_selling\" is null or (typeof(\"visits\".\"vf_data_selling\") = 'integer' and \"visits\".\"vf_data_selling\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_data_sellout_valid": {
+          "name": "visits_vf_data_sellout_valid",
+          "value": "\"visits\".\"vf_data_sellout\" is null or (typeof(\"visits\".\"vf_data_sellout\") = 'integer' and \"visits\".\"vf_data_sellout\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_voice_stock_valid": {
+          "name": "visits_vf_voice_stock_valid",
+          "value": "\"visits\".\"vf_voice_stock\" is null or (typeof(\"visits\".\"vf_voice_stock\") = 'integer' and \"visits\".\"vf_voice_stock\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_voice_selling_valid": {
+          "name": "visits_vf_voice_selling_valid",
+          "value": "\"visits\".\"vf_voice_selling\" is null or (typeof(\"visits\".\"vf_voice_selling\") = 'integer' and \"visits\".\"vf_voice_selling\" between 0 and 9007199254740991)"
+        },
+        "visits_vf_voice_sellout_valid": {
+          "name": "visits_vf_voice_sellout_valid",
+          "value": "\"visits\".\"vf_voice_sellout\" is null or (typeof(\"visits\".\"vf_voice_sellout\") = 'integer' and \"visits\".\"vf_voice_sellout\" between 0 and 9007199254740991)"
+        },
+        "visits_total_purchase_valid": {
+          "name": "visits_total_purchase_valid",
+          "value": "\"visits\".\"total_purchase\" is null or (typeof(\"visits\".\"total_purchase\") = 'integer' and \"visits\".\"total_purchase\" between 0 and 9007199254740991)"
+        },
+        "visits_is_cvm_active_valid": {
+          "name": "visits_is_cvm_active_valid",
+          "value": "\"visits\".\"is_cvm_active\" is null or (typeof(\"visits\".\"is_cvm_active\") = 'integer' and \"visits\".\"is_cvm_active\" between 0 and 1)"
+        },
+        "visits_is_voice_active_valid": {
+          "name": "visits_is_voice_active_valid",
+          "value": "\"visits\".\"is_voice_active\" is null or (typeof(\"visits\".\"is_voice_active\") = 'integer' and \"visits\".\"is_voice_active\" between 0 and 1)"
+        },
+        "visits_is_digital_active_valid": {
+          "name": "visits_is_digital_active_valid",
+          "value": "\"visits\".\"is_digital_active\" is null or (typeof(\"visits\".\"is_digital_active\") = 'integer' and \"visits\".\"is_digital_active\" between 0 and 1)"
+        },
+        "visits_channel_valid": {
+          "name": "visits_channel_valid",
+          "value": "\"visits\".\"submission_channel\" in ('web', 'telegram')"
+        },
+        "visits_time_integer": {
+          "name": "visits_time_integer",
+          "value": "typeof(\"visits\".\"visited_at\") = 'integer'"
+        }
+      }
+    },
+    "web_login_challenges": {
+      "name": "web_login_challenges",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nonce": {
+          "name": "nonce",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "consumed_at": {
+          "name": "consumed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "web_login_challenges_nonce_unique": {
+          "name": "web_login_challenges_nonce_unique",
+          "columns": ["nonce"],
+          "isUnique": true
+        },
+        "web_challenge_expiry_idx": {
+          "name": "web_challenge_expiry_idx",
+          "columns": ["expires_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "web_challenge_expiry": {
+          "name": "web_challenge_expiry",
+          "value": "\"web_login_challenges\".\"expires_at\" > \"web_login_challenges\".\"created_at\""
+        }
+      }
+    },
+    "web_sessions": {
+      "name": "web_sessions",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "demo_mode": {
+          "name": "demo_mode",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "telegram_actor_id": {
+          "name": "telegram_actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "telegram_session_key": {
+          "name": "telegram_session_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "web_session_user_idx": {
+          "name": "web_session_user_idx",
+          "columns": ["user_id"],
+          "isUnique": false
+        },
+        "web_session_expiry_idx": {
+          "name": "web_session_expiry_idx",
+          "columns": ["expires_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "web_sessions_user_id_users_id_fk": {
+          "name": "web_sessions_user_id_users_id_fk",
+          "tableFrom": "web_sessions",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "web_session_hash": {
+          "name": "web_session_hash",
+          "value": "length(\"web_sessions\".\"token_hash\") = 64 and \"web_sessions\".\"token_hash\" not glob '*[^0-9a-f]*'"
+        },
+        "web_session_expiry": {
+          "name": "web_session_expiry",
+          "value": "\"web_sessions\".\"expires_at\" > \"web_sessions\".\"created_at\""
+        },
+        "web_session_demo_mode": {
+          "name": "web_session_demo_mode",
+          "value": "\"web_sessions\".\"demo_mode\" IN (0,1)"
+        }
+      }
+    }
+  },
+  "views": {
+    "demo_owned_user_ids": {
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "name": "demo_owned_user_ids",
+      "isExisting": true
+    },
+    "management_sales_force_scope": {
+      "columns": {
+        "sales_force_id": {
+          "name": "sales_force_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "demo_mode": {
+          "name": "demo_mode",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "name": "management_sales_force_scope",
+      "isExisting": true
+    },
+    "management_user_scope": {
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "demo_mode": {
+          "name": "demo_mode",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "name": "management_user_scope",
+      "isExisting": true
+    }
+  },
+  "enums": {},
+  "_meta": {
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {
+      "outlets_business_id_nocase_idx": {
+        "columns": {
+          "\"business_id\" COLLATE NOCASE": {
+            "isExpression": true
+          }
+        }
+      },
+      "sales_force_id_nocase_idx": {
+        "columns": {
+          "\"id\" COLLATE NOCASE": {
+            "isExpression": true
+          }
+        }
+      }
+    }
+  },
+  "id": "e4e5c27c-9f2b-462d-b153-bee12ebc2513",
+  "prevId": "30e5495a-bbf3-4a71-913b-249635cbd862"
+}

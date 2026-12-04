@@ -7,6 +7,7 @@ import * as XLSX from "@e965/xlsx";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 const serviceBundle = await build({
   entryPoints: [
@@ -62,8 +63,7 @@ async function setup(t) {
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

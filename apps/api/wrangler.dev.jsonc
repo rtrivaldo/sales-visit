@@ -6,7 +6,7 @@
   "workers_dev": true,
   "vars": {
     "TELEGRAM_CLIENT_ID": "9096219015",
-    "ID_TELEGRAM_ADMIN_PERTAMA": "871331604",
+    "ID_TELEGRAM_OWNER_PERTAMA": "871331604",
     "WEB_ORIGINS": "http://localhost:8787,https://sales-visit-dev.rtrivaldo05.workers.dev",
     "APP_ENV": "staging",
     "ACCOUNT_REALM_MODE": "dual-d1",

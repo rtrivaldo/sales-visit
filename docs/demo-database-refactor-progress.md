@@ -1,5 +1,9 @@
 # Dedicated demo database refactor — implementation checkpoint
 
+> Historical checkpoint for the completed D1 refactor. Current work and actual
+> configured UUIDs are tracked in [Owner/reporting progress](owner-reporting-progress.md).
+> Old missing-UUID/first-Admin gates below describe that earlier baseline.
+
 ## Baseline and non-negotiable boundaries
 
 - Started from clean `main` = fetched `origin/main`, `bdbae32`; fetched again

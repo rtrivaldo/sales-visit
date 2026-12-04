@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 import { visitReport } from "../../../packages/contracts/tests/visit-fixture.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { createVisit } from "../src/operations.ts";
 import { hashToken } from "../src/web-auth.ts";
@@ -106,9 +107,7 @@ test("Sales Force demo wizard simulates complete reports with session isolation 
   await migrateDatabase(realDB);
   async function execute(sql) {
     await db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -374,6 +373,8 @@ test("Sales Force demo wizard simulates complete reports with session isolation 
       await deliver(callback(button("Tidak")));
       await deliver(callback(button("Ya")));
       await command("Rp 1.234.000");
+      assert.equal((await demoDraft()).step, "stockChoice");
+      await command("Lewati");
       assert.equal((await demoDraft()).step, "review");
       assert.match(text(), /KONFIRMASI SIMULASI/);
       confirmation = callback(button("Konfirmasi Simulasi"));
@@ -514,6 +515,8 @@ test("Sales Force demo wizard simulates complete reports with session isolation 
         await command(
           kind === "boolean" ? "Tidak" : kind === "week" ? "1" : "0"
         );
+      assert.equal((await realDraft()).step, "stockChoice");
+      await command("Lewati");
       assert.equal((await realDraft()).step, "review");
       assert.match(button("Konfirmasi dan Simpan"), /^vw:/);
       await deliver(callback(button("Konfirmasi dan Simpan")));

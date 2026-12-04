@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { readUpdate } from "../../bot/src/webhook.ts";
 
 const sender = { id: 900, is_bot: false, first_name: "Sender" };
@@ -215,9 +216,7 @@ test("authenticated text login reaches dedicated demo D1; help follows demo role
   await migrateDatabase(realDB);
   const apply = (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

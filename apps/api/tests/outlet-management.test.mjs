@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { outletReferences } from "../src/outlet-management.ts";
 import { OutletOperations } from "../src/outlets.ts";
@@ -28,9 +29,9 @@ async function setup(t) {
   const dir = new URL("../../../packages/db/migrations/", import.meta.url);
   const migrate = (file) =>
     db.batch(
-      readFileSync(new URL(file, dir), "utf8")
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(
+        readFileSync(new URL(file, dir), "utf8").replace(/^\s*--.*$/gm, "")
+      )
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -38,7 +39,9 @@ async function setup(t) {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".sql"))
     .toSorted();
-  for (const file of files.filter((f) => !f.startsWith("0010_")))
+  for (const file of files.filter(
+    (f) => !f.startsWith("0010_") && !f.startsWith("0022_")
+  ))
     await migrate(file);
   await run("INSERT INTO sales_force(id,name) VALUES ('sf','Sales Force')");
   await run("INSERT INTO outlets(id,name) VALUES ('legacy','Legacy')");
@@ -46,7 +49,9 @@ async function setup(t) {
     "INSERT INTO visits(id,outlet_id,sales_force_id,visited_at,submission_channel) VALUES ('historical','legacy','sf',1,'telegram')"
   );
   const before = (await db.prepare("SELECT * FROM visits").all()).results;
-  for (const file of files.filter((f) => f.startsWith("0010_")))
+  for (const file of files.filter(
+    (f) => f.startsWith("0010_") || f.startsWith("0022_")
+  ))
     await migrate(file);
   assert.deepEqual(
     (await db.prepare("SELECT * FROM visits").all()).results,

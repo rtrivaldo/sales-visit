@@ -132,3 +132,71 @@ test("Demo Admin accepts opaque sandbox targets without sending notifications to
     "real verified account notification behavior is preserved"
   );
 });
+
+test("me/register/start/help distinguish expired, unavailable, active demo and genuinely unregistered accounts", async () => {
+  let code = "demo_expired",
+    sequence = 0;
+  const deliveries = [];
+  const bot = new Bot("123:synthetic", {
+    botInfo: {
+      id: 123,
+      is_bot: true,
+      first_name: "Test",
+      username: "test_bot",
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+    },
+  });
+  bot.api.config.use(async (_previous, method, payload) => {
+    if (method === "setMyCommands") return { ok: true, result: true };
+    assert.equal(method, "sendMessage");
+    deliveries.push(payload.text);
+    return {
+      ok: true,
+      result: {
+        message_id: 1,
+        date: 1,
+        chat: { id: 900, type: "private" },
+        text: payload.text,
+      },
+    };
+  });
+  registerCommands(bot, {
+    me: async () =>
+      code === "real" ? { ok: true, data: null } : { ok: false, code },
+    register: async () => ({ ok: false, code }),
+    demoStatus: async () => ({ ok: true, data: null }),
+  });
+  async function command(text) {
+    deliveries.length = 0;
+    await bot.handleUpdate({
+      update_id: ++sequence,
+      message: {
+        message_id: sequence,
+        date: 1,
+        from: { id: 900, is_bot: false, first_name: "Sender" },
+        chat: { id: 900, type: "private" },
+        text,
+        entities: [{ type: "bot_command", offset: 0, length: text.length }],
+      },
+    });
+    return deliveries.join("\n");
+  }
+  for (code of ["demo_expired", "demo_unavailable"])
+    for (const verb of ["/me", "/register", "/start", "/help"]) {
+      const text = await command(verb);
+      assert.match(
+        text,
+        code === "demo_expired" ? /demo_logout/ : /Database demo/
+      );
+      assert.doesNotMatch(text, /Kamu belum terdaftar|Khusus administrator/);
+    }
+  code = "demo_active";
+  assert.match(
+    await command("/register"),
+    /Keluar dari Demo Mode.*demo_logout/
+  );
+  code = "real";
+  assert.match(await command("/me"), /belum terdaftar.*register/);
+});

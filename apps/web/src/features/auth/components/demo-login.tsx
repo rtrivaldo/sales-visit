@@ -94,24 +94,26 @@ export function DemoLogin({
           </EmptyHeader>
         </Empty>
       )}
-      {(["admin", "supervisor", "sales_force"] as const).map((role) => {
-        const items = data.items.filter((item) => item.role === role);
-        return items.length ? (
-          <div key={role} className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">{roleLabel(role)}</h3>
-            {items.map((item) => (
-              <Button
-                key={item.id}
-                variant="outline"
-                disabled={disabled}
-                onClick={() => void onLogin(item.id)}
-              >
-                {item.name} · {roleLabel(item.role)}
-              </Button>
-            ))}
-          </div>
-        ) : null;
-      })}
+      {(["owner", "admin", "supervisor", "sales_force"] as const).map(
+        (role) => {
+          const items = data.items.filter((item) => item.role === role);
+          return items.length ? (
+            <div key={role} className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">{roleLabel(role)}</h3>
+              {items.map((item) => (
+                <Button
+                  key={item.id}
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => void onLogin(item.id)}
+                >
+                  {item.name} · {roleLabel(item.role)}
+                </Button>
+              ))}
+            </div>
+          ) : null;
+        }
+      )}
     </section>
   );
 }

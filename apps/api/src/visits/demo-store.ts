@@ -1,6 +1,7 @@
 import type { BotActor } from "@sales-visit/contracts";
 import { createDb } from "@sales-visit/db";
 
+import { dedicatedDemoSql } from "../database-context.ts";
 import { demoEligibility } from "../demo-auth.ts";
 import { createVisit } from "../operations.ts";
 import { visitOutletAssignment } from "../visit-outlet-scope.ts";
@@ -28,7 +29,7 @@ export class DemoVisitStore {
     JOIN sales_force sf ON sf.id=u.sales_force_id
     WHERE session.telegram_user_id=? AND session.session_key=? AND u.id=?
       AND sf.id=? AND u.role='sales_force'
-      AND session.expires_at>unixepoch('subsec')*1000 AND ${demoEligibility})`;
+      AND session.expires_at>unixepoch('subsec')*1000 AND ${dedicatedDemoSql} AND ${demoEligibility})`;
   private values(actor: BotActor) {
     return [
       actor.telegramUserId,

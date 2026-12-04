@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { migrateDatabase } from "./helpers/dual-d1.mjs";
 
 // Match the Worker bundling boundary, including existing TypeScript parameter properties.
@@ -39,9 +40,7 @@ async function setup(t) {
   await migrateDatabase(real);
   const apply = (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -56,9 +55,12 @@ async function setup(t) {
     readFileSync(new URL("../seeds/demo.sql", import.meta.url), "utf8")
   );
   await real.batch(
-    readFileSync(new URL("../seeds/demo.sql", import.meta.url), "utf8")
-      .replace(/^\s*--.*$/gm, "")
-      .split(";")
+    sqlStatements(
+      readFileSync(
+        new URL("../seeds/demo.sql", import.meta.url),
+        "utf8"
+      ).replace(/^\s*--.*$/gm, "")
+    )
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => real.prepare(s))
@@ -114,9 +116,9 @@ test("demo sessions persist, take precedence, switch accounts, expire and logout
     )
     .bind(expiredAt - 3600000, expiredAt)
     .run();
-  assert.equal((await f.api.me(f.actor)).data, null);
+  assert.equal((await f.api.me(f.actor)).code, "demo_expired");
   assert.equal((await f.api.demoStatus(f.actor)).code, "expired");
-  assert.equal((await f.api.disable(f.actor, {})).code, "forbidden");
+  assert.equal((await f.api.disable(f.actor, {})).code, "demo_expired");
   await f.api.demoLogout(f.actor);
   assert.equal((await f.api.me(f.actor)).data.id, real.id);
   assert.deepEqual(
@@ -128,7 +130,7 @@ test("demo sessions persist, take precedence, switch accounts, expire and logout
 test("text login validates IDs, rechecks eligibility, and binds sessions only to the verified sender", async (t) => {
   const f = await setup(t);
   const accounts = await f.api.demoAccounts(f.actor);
-  assert.equal(accounts.items.length, 20);
+  assert.equal(accounts.items.length, 21);
   assert.ok(accounts.items.every((item) => !("token" in item)));
   assert.equal(await f.count("telegram_demo_sessions"), 0); // listing is read-only
   for (const malformed of [
@@ -195,10 +197,10 @@ test("text login validates IDs, rechecks eligibility, and binds sessions only to
   await f.db
     .prepare("UPDATE users SET status='disabled' WHERE id='demo-sf-01'")
     .run();
-  assert.equal((await f.api.me(f.actor)).data, null);
+  assert.equal((await f.api.me(f.actor)).code, "demo_expired");
   assert.equal((await f.api.demoStatus(f.actor)).code, "expired");
   assert.equal((await f.api.ownSchedule(f.actor)).code, "forbidden");
-  assert.equal((await f.api.register(f.actor)).code, "forbidden");
+  assert.equal((await f.api.register(f.actor)).code, "demo_expired");
   assert.equal(await f.count("telegram_identities"), 1);
 });
 
@@ -253,7 +255,11 @@ test("read-only isolation rejects all mutations and real targets; role/team scop
     "createSchedule",
     "visitWizard",
   ])
-    assert.equal((await f.api[method](f.actor, {})).code, "forbidden", method);
+    assert.equal(
+      (await f.api[method](f.actor, {})).code,
+      method === "register" ? "demo_active" : "forbidden",
+      method
+    );
   assert.equal((await f.api.users(f.actor)).ok, true);
   assert.equal((await f.api.pending(f.actor)).ok, true);
   assert.equal(await f.count("telegram_identities"), 0);
@@ -304,7 +310,7 @@ test("gate defaults off and always rejects production; existing credentials cann
       "disabled"
     );
     assert.equal((await api.demoStatus(f.actor)).code, "disabled");
-    assert.equal((await api.me(f.actor)).code, "forbidden");
+    assert.equal((await api.me(f.actor)).code, "demo_expired");
     // Explicit logout is always permitted to clear the fail-closed tombstone.
     assert.equal((await api.demoLogout(f.actor)).ok, true);
   }

@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import type { Account, BotDemoResult } from "@sales-visit/contracts";
 
 const section = (title: string, lines: string[]) =>
@@ -28,14 +29,14 @@ export function helpSections(
         : []),
     ]),
   ];
-  if (role === "admin" || role === "supervisor")
+  if (isAdministrator(role) || role === "supervisor")
     sections.push(
       section("📅 Monitoring", [
         "/jadwalsales kode_sf [hari] — Jadwal Sales Force.",
         "/outlet ID_OUTLET — Detail Outlet.",
       ])
     );
-  if (role === "admin") {
+  if (isAdministrator(role)) {
     sections.push(
       section("👥 Pengguna", [
         "/pending — Lihat permintaan registrasi.",
@@ -65,11 +66,11 @@ export function helpSections(
         ])
       );
   }
-  if (role === "admin" || role === "supervisor") {
+  if (isAdministrator(role) || role === "supervisor") {
     sections.push(
       section("👨‍💼 Sales Force", [
         "/detailsalesforce KODE_SF — Detail Sales Force.",
-        ...(role === "admin" && !readOnly
+        ...(isAdministrator(role) && !readOnly
           ? [
               "/tambahsalesforce — Tambah Sales Force.",
               "/editsalesforce — Ubah nama Sales Force.",
@@ -79,7 +80,7 @@ export function helpSections(
       ])
     );
   }
-  if (role === "admin")
+  if (isAdministrator(role))
     sections.push(
       section("🤝 Penugasan Supervisor", [
         "/supervisor ID_TELEGRAM — Detail Supervisor.",
@@ -145,7 +146,7 @@ export function helpSections(
         "/demo_login account_id — Pilih atau ganti akun demo.",
         "/demo_status — Lihat akun demo dan sisa sesi.",
         "/demo_logout — Keluar demo dan pulihkan akses Telegram.",
-        ...(role === "admin" && inDemo && !readOnly
+        ...(isAdministrator(role) && inDemo && !readOnly
           ? ["/tambahakundemo — Buat akun demo Web dan Bot."]
           : []),
       ])

@@ -524,7 +524,7 @@ test("first Admin initialization cannot run against the demo database even throu
   const { real, demo } = await dualD1(t);
   await assert.rejects(
     new IdentityOperations(demo, {
-      ID_TELEGRAM_ADMIN_PERTAMA: "871331604",
+      ID_TELEGRAM_OWNER_PERTAMA: "871331604",
     }).bootstrapVerifiedTelegram({ telegramUserId: "871331604" }),
     /real authentication database/
   );

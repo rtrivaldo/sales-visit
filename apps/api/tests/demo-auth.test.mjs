@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { IdentityOperations } from "../src/identity.ts";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
@@ -26,9 +27,7 @@ async function setup(t) {
   await migrateDatabase(real);
   const apply = async (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -143,7 +142,7 @@ test("demo is explicitly local/staging only, independent of Telegram configurati
   }
   assert.equal((await f.request("/auth/config")).status, 503);
   const items = (await (await f.request("/auth/demo/accounts")).json()).items;
-  assert.equal(items.length, 20);
+  assert.equal(items.length, 21);
   assert.deepEqual(
     Object.fromEntries(
       ["admin", "supervisor", "sales_force"].map((role) => [
@@ -186,7 +185,7 @@ test("disabled, malformed, unassociated, and Telegram-linked users cannot demo l
   ])
     assert.equal((await f.post("/auth/demo/login", { userId })).status, 401);
   const items = (await (await f.request("/auth/demo/accounts")).json()).items;
-  assert.equal(items.length, 16);
+  assert.equal(items.length, 17);
   for (const input of [
     {},
     null,
@@ -294,7 +293,7 @@ test("dedicated Demo Admin creation is audited, guarded, atomic and association-
     (await f.post("/admin/users/demo", input, admin.token)).status,
     409
   );
-  assert.equal(await f.count("users"), 21);
+  assert.equal(await f.count("users"), 22);
   const realPage = await (await f.authed("/admin/users", real.token)).json();
   assert.ok(!realPage.items.some((item) => item.id === id));
   const sandboxAdmin = await f.login("demo-admin-02");

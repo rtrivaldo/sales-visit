@@ -1,5 +1,10 @@
 # First API + Telegram test deployment
 
+> **Current Owner/reporting rollout:** follow [the current runbook](owner-reporting.md).
+> Migration 0022 must reach both active DBs before API/Bot/Web activation.
+> Use `ID_TELEGRAM_OWNER_PERTAMA=871331604`; do not replay historical Admin setup.
+> The sections below are earlier milestones, not permission to create resources.
+
 > **Current active deployment:** use the [two-database runbook](demo-database.md).
 > `sales-visit-dev` is production-critical real data; `sales-visit-demo` is the
 > dedicated demo target. Preserve the existing `-dev` Worker names. The reserved

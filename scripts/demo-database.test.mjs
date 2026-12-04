@@ -21,6 +21,7 @@ import {
   localDemoId,
   reservedId,
 } from "./database-targets.mjs";
+import { sqlStatements } from "./demo-refresh-preflight.mjs";
 import { resetSql, resetOrder } from "./demo-reset.mjs";
 import {
   snapshot,
@@ -47,8 +48,7 @@ function database(t, demo = false) {
 }
 const runner = (db) => async (sql) => {
   if (/^\s*(SELECT|PRAGMA)/i.test(sql))
-    return sql
-      .split(";")
+    return sqlStatements(sql)
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => ({
@@ -71,6 +71,11 @@ const seed = (db) => {
 };
 test("active DB pair rejects missing, identical, real/reserved/local placeholder UUIDs and wrong bindings", () => {
   const config = readConfig("dev");
+  assert.equal(
+    validateDatabasePair(config).demo.database_name,
+    "sales-visit-demo"
+  );
+  config.d1_databases[1].database_id = "<DEMO_DATABASE_UUID>";
   assert.throws(() => validateDatabasePair(config), /UUID required/);
   const approved = structuredClone(config);
   approved.d1_databases[1].database_id = "22222222-2222-4222-8222-222222222222";
@@ -101,7 +106,7 @@ test("active DB pair rejects missing, identical, real/reserved/local placeholder
   assert.throws(() => parseMaintenanceArgs(["--apply", "--dry-run"]));
   assert.throws(() => parseMaintenanceArgs(["--database=sales-visit-dev"]));
 });
-test("refresh CLI accepts only the demo confirmation and blocks before remote dispatch until the owner UUID is supplied", () => {
+test("refresh CLI accepts only the demo confirmation and blocks before remote dispatch without credentials", () => {
   const script = fileURLToPath(new URL("./demo-refresh.mjs", import.meta.url));
   const run = (confirm) =>
     spawnSync(
@@ -111,7 +116,7 @@ test("refresh CLI accepts only the demo confirmation and blocks before remote di
     );
   const valid = run("sales-visit-demo");
   assert.equal(valid.status, 1);
-  assert.match(valid.stderr, /Stage: target.validation/);
+  assert.match(valid.stderr, /Stage: identity.credentials/);
   const unsafe = run("sales-visit-dev");
   assert.equal(unsafe.status, 1);
   assert.match(unsafe.stderr, /Stage: arguments.validation/);

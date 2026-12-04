@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
+
 async function bundle(path, banner = "") {
   return (
     await build({
@@ -170,8 +172,7 @@ test("Telegram planning commands through actual BotIdentity binding and disposab
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

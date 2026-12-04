@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import { sqlStatements } from "./demo-refresh-preflight.mjs";
+
 test("D1 verification reports assignment counts, DDL, indexes and FKs without writes or identity values", () => {
   const db = new DatabaseSync(":memory:");
   try {
@@ -31,8 +33,7 @@ test("D1 verification reports assignment counts, DDL, indexes and FKs without wr
       new URL("./verify-d1.sql", import.meta.url),
       "utf8"
     );
-    const results = sql
-      .split(";")
+    const results = sqlStatements(sql)
       .map((statement) => statement.trim())
       .filter(Boolean)
       .map((statement) => db.prepare(statement).all());

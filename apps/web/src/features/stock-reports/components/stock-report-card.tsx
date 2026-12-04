@@ -1,5 +1,4 @@
 import type { NamedStockReport } from "@sales-visit/contracts";
-import { Link } from "@tanstack/react-router";
 
 import { ChannelBadge } from "@/components/channel-badge";
 import {
@@ -25,13 +24,7 @@ export function StockReportCard({ report }: { report: NamedStockReport }) {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>
-            <Link
-              to="/stock-reports/$reportId"
-              params={{ reportId: report.id }}
-              className="underline"
-            >
-              {report.id}
-            </Link>
+            <span className="break-all">{report.id}</span>
           </CardTitle>
           <ChannelBadge channel={report.submissionChannel} />
         </div>

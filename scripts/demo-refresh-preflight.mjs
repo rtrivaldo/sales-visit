@@ -15,7 +15,10 @@ export function sqlStatements(sql) {
   let start = 0,
     quote = null,
     line = false,
-    block = false;
+    block = false,
+    word = "",
+    trigger = false,
+    depth = 0;
   for (let i = 0; i < sql.length; i++) {
     const c = sql[i],
       next = sql[i + 1];
@@ -47,14 +50,34 @@ export function sqlStatements(sql) {
       i++;
       continue;
     }
+    if (/[A-Za-z_]/.test(c)) {
+      word += c;
+      continue;
+    }
+    if (word) {
+      const token = word.toUpperCase();
+      if (
+        token === "TRIGGER" &&
+        /CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER$/i.test(
+          sql.slice(start, i).trim()
+        )
+      )
+        trigger = true;
+      if (trigger) {
+        if (token === "BEGIN" || token === "CASE") depth++;
+        else if (token === "END") depth--;
+      }
+      word = "";
+    }
     if (["'", '"', "`"].includes(c)) {
       quote = c;
       continue;
     }
-    if (c === ";") {
+    if (c === ";" && (!trigger || depth === 0)) {
       const part = sql.slice(start, i).trim();
       if (part) statements.push(part);
       start = i + 1;
+      trigger = false;
     }
   }
   if (quote || block)

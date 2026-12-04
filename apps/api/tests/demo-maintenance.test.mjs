@@ -70,7 +70,7 @@ test("disposable D1 rehearsal: staged demo transfer, verification, independently
     0,
     "default dry run is read-only"
   );
-  assert.equal(plan.selected.users.length, 20);
+  assert.equal(plan.selected.users.length, 21);
   await assert.rejects(
     transfer({
       ...args,

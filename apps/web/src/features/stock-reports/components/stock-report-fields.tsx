@@ -1,6 +1,7 @@
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
   FieldDescription,
@@ -11,12 +12,11 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { products as defaultProducts } from "@/data/mock-data";
 import { EntrySelect } from "@/features/visits/components/entry-select";
 import type { EntryErrors, StockRow } from "@/features/visits/lib/visit-entry";
 
 export function StockReportFields({
-  catalog = defaultProducts,
+  catalog = [],
   standalone = false,
   enabled,
   rows,
@@ -44,15 +44,14 @@ export function StockReportFields({
         adalah pengamatan, bukan stok terkini.
       </FieldDescription>
       {!standalone && (
-        <Button
-          type="button"
-          variant={enabled ? "secondary" : "outline"}
-          aria-pressed={enabled}
-          onClick={onToggle}
-          className="self-start"
-        >
-          {enabled ? "Laporan stok disertakan" : "Sertakan laporan stok"}
-        </Button>
+        <Field orientation="horizontal">
+          <Checkbox
+            id="include-stock"
+            checked={enabled}
+            onCheckedChange={onToggle}
+          />
+          <FieldLabel htmlFor="include-stock">Sertakan laporan stok</FieldLabel>
+        </Field>
       )}
       {enabled && (
         <FieldGroup>

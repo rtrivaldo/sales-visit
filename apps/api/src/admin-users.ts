@@ -1,5 +1,7 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   demoAccountCreateSchema,
+  accountRoleSchema,
   planningIdSchema,
   webUserRoleSchema,
   webOperationIdSchema,
@@ -48,7 +50,7 @@ export function adminUserRoutes() {
     const account = await authenticateWeb(c);
     if (!account) return c.json({ error: "Unauthorized" }, 401);
     if (
-      account.role !== "admin" ||
+      !isAdministrator(account.role) ||
       (account.demo && c.req.method === "POST" && !demoWriteEnabled(c.env))
     )
       return c.json({ error: "Forbidden" }, 403);
@@ -146,6 +148,9 @@ export function adminUserRoutes() {
   });
 
   app.get("/", async (c) => {
+    const role = c.req.query("role") ?? "";
+    if (role && !accountRoleSchema.safeParse(role).success)
+      return c.json({ error: "Invalid request" }, 400);
     const demo = !!c.get("account").demo;
     const webAdminGuard = managementGuard(c.env, demo);
     const q = c.req.query("q") ?? "";
@@ -175,7 +180,7 @@ export function adminUserRoutes() {
       businessDatabase(c)
         .prepare(`SELECT accounts.*, sf.name AS salesForceName FROM (${accountQuery}) accounts
         LEFT JOIN sales_force sf ON sf.id = accounts.salesForceId
-        WHERE EXISTS(SELECT 1 FROM users scoped_user WHERE scoped_user.id=accounts.id AND ${managementUserScope("scoped_user", demo)}) AND instr(lower(coalesce(accounts.displayName,'') || ' ' || accounts.id),lower(?))>0 AND accounts.id > ? AND (? = '' OR accounts.status = ?) AND (? = '' OR ${demo ? "accounts.sandboxIdentity" : "accounts.telegramUserId"} = ? OR (${demo ? 1 : 0}=1 AND accounts.id=?)) AND ${webAdminGuard}
+        WHERE EXISTS(SELECT 1 FROM users scoped_user WHERE scoped_user.id=accounts.id AND ${managementUserScope("scoped_user", demo)}) AND instr(lower(coalesce(accounts.displayName,'') || ' ' || coalesce(accounts.firstName,'') || ' ' || coalesce(accounts.lastName,'') || ' ' || coalesce(accounts.username,'') || ' ' || coalesce(accounts.telegramUserId,'') || ' ' || coalesce(accounts.sandboxIdentity,'') || ' ' || accounts.id),lower(?))>0 AND accounts.id > ? AND (? = '' OR accounts.status = ?) AND (? = '' OR ${demo ? "accounts.sandboxIdentity" : "accounts.telegramUserId"} = ? OR (${demo ? 1 : 0}=1 AND accounts.id=?)) AND (?='' OR accounts.role=?) AND ${webAdminGuard}
         ORDER BY accounts.id LIMIT ?`)
         .bind(
           q.trim(),
@@ -185,6 +190,8 @@ export function adminUserRoutes() {
           telegramId,
           telegramId,
           telegramId,
+          role,
+          role,
           hash,
           Number(limit) + 1
         ),
@@ -225,6 +232,8 @@ export function adminUserRoutes() {
     const parsed = demoAccountCreateSchema.safeParse(input);
     if (!parsed.success) return c.json({ error: "Invalid request" }, 400);
     const { displayName, role, salesForceId, operationId } = parsed.data;
+    if (role === "owner" && c.get("account").role !== "owner")
+      return c.json({ error: "Forbidden" }, 403);
     const pending = parsed.data.pending === true;
     const hash = await hashToken(c.req.header("Authorization")!.slice(7));
     const id = crypto.randomUUID(),
@@ -235,6 +244,7 @@ export function adminUserRoutes() {
       businessDatabase(c)
         .prepare(`INSERT INTO users (id, display_name, status, role, sales_force_id)
         SELECT ?, ?, '${pending ? "pending" : "active"}', ?, ? WHERE ${webAdminGuard} AND ${operationWriteGuard}
+        AND (? IS NOT 'owner' OR EXISTS(SELECT 1 FROM web_sessions ws JOIN users a ON a.id=ws.user_id WHERE ws.token_hash=? AND a.role='owner' AND a.status='active'))
         AND (? IS NULL OR (EXISTS (SELECT 1 FROM sales_force WHERE id = ? AND ${managementSfScope("sales_force", true)})
           AND NOT EXISTS (SELECT 1 FROM users WHERE sales_force_id = ?))) RETURNING id`)
         .bind(
@@ -244,6 +254,8 @@ export function adminUserRoutes() {
           pending ? null : (salesForceId ?? null),
           hash,
           ...operationWriteBindings(operationId),
+          role,
+          hash,
           salesForceId ?? null,
           salesForceId ?? null,
           salesForceId ?? null

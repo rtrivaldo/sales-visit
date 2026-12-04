@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 import { visitReport } from "../../../packages/contracts/tests/visit-fixture.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { demoWriteEnabled } from "../src/demo-auth.ts";
 import { createApp } from "../src/index.ts";
 import { migrateDatabase } from "./helpers/dual-d1.mjs";
@@ -68,9 +69,7 @@ async function setup(t) {
   await migrateDatabase(real);
   const execute = (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -297,6 +296,8 @@ test("Telegram writable wizard persists exactly once; switching, logout, expiry 
     assert.equal(result.ok, true);
     assert.equal(result.data.notice, undefined, key);
   }
+  assert.equal(result.data.draft.step, "stockChoice");
+  result = await handle({ action: "answer", value: "Lewati" });
   assert.equal(result.data.draft.step, "review");
   const confirm = {
     action: "confirm",

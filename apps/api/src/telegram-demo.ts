@@ -9,6 +9,7 @@ import {
 
 import {
   demoDatabase,
+  dedicatedDemoSql,
   realDatabase,
   type DatabaseContext,
   type RealmEnvironment,
@@ -27,7 +28,7 @@ export const demoActorCte = `WITH actor AS (
   SELECT u.id AS userId, u.role, u.sales_force_id AS salesForceId FROM users u
   JOIN telegram_demo_sessions session ON session.user_id=u.id
   WHERE session.telegram_user_id=? AND session.expires_at>unixepoch('subsec')*1000
-    AND ${demoEligibility}
+    AND ${dedicatedDemoSql} AND ${demoEligibility}
 )`;
 type Route = { sessionKey: string; expiresAt: number };
 export type TelegramDemoContext = DatabaseContext & {
@@ -116,6 +117,17 @@ export class TelegramDemo {
       return "expired";
     }
   }
+  async failure(actor: BotActor): Promise<"demo_expired" | "demo_unavailable"> {
+    try {
+      const route = await this.route(actor);
+      if (!route || route.expiresAt <= Date.now() || !this.valid(actor))
+        return "demo_expired";
+      await demoDatabase(this.env);
+      return "demo_expired";
+    } catch {
+      return "demo_unavailable";
+    }
+  }
   async accounts(actor: BotActor) {
     if (!this.valid(actor)) return { ok: false } as const;
     try {
@@ -195,7 +207,14 @@ export class TelegramDemo {
     if (!this.valid(actor)) return { ok: false, code: "disabled" };
     const selected = await this.resolve(actor);
     if (selected === "real") return { ok: true, data: null };
-    if (selected === "expired") return { ok: false, code: "expired" };
+    if (selected === "expired")
+      return {
+        ok: false,
+        code:
+          (await this.failure(actor)) === "demo_unavailable"
+            ? "unavailable"
+            : "expired",
+      };
     const { id, role, salesForceId, name } = selected.account;
     return {
       ok: true,
@@ -259,9 +278,13 @@ export class TelegramDemo {
     return { ok: true, data: null };
   }
   async me(actor: BotActor) {
-    if (!this.valid(actor)) return { ok: false, code: "forbidden" } as const;
+    if (!botActorSchema.safeParse(actor).success)
+      return { ok: false, code: "invalid" } as const;
     const selected = await this.resolve(actor);
-    if (typeof selected === "string") return { ok: true, data: null } as const;
+    if (typeof selected === "string")
+      return selected === "real"
+        ? ({ ok: true, data: null } as const)
+        : ({ ok: false, code: await this.failure(actor) } as const);
     const row = await selected.database
       .prepare(`${demoActorCte}
       SELECT u.id, ? AS telegramUserId,u.status,u.role,u.sales_force_id AS salesForceId,
@@ -269,9 +292,8 @@ export class TelegramDemo {
       FROM users u JOIN actor ON actor.userId=u.id WHERE u.id=?`)
       .bind(actor.telegramUserId, actor.telegramUserId, selected.account.id)
       .first<Account>();
-    return {
-      ok: true,
-      data: row ? { ...row, realm: "demo" as const } : null,
-    } as const;
+    return row
+      ? ({ ok: true, data: { ...row, realm: "demo" as const } } as const)
+      : ({ ok: false, code: await this.failure(actor) } as const);
   }
 }

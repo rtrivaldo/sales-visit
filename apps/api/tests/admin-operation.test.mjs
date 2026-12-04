@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
 
@@ -30,9 +31,9 @@ async function setup(t) {
     .filter((f) => f.endsWith(".sql"))
     .toSorted()) {
     await db.batch(
-      readFileSync(new URL(file, dir), "utf8")
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(
+        readFileSync(new URL(file, dir), "utf8").replace(/^\s*--.*$/gm, "")
+      )
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

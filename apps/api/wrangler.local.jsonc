@@ -8,7 +8,7 @@
     "ACCOUNT_REALM_MODE": "dual-d1",
     "DEMO_AUTH_ENABLED": "true",
     "DEMO_WRITE_ENABLED": "true",
-    "ID_TELEGRAM_ADMIN_PERTAMA": "871331604",
+    "ID_TELEGRAM_OWNER_PERTAMA": "871331604",
     "TELEGRAM_CLIENT_ID": "",
     "WEB_ORIGINS": "http://localhost:5173,http://localhost:8787",
   },

@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
+
 const actor = (id) => ({ telegramUserId: String(id) });
 const newOutlet = (name) => ({
   name,
@@ -88,8 +90,7 @@ async function setup(t, legacy = false) {
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -752,8 +753,7 @@ test("documented optional synthetic schedule seed is repeatable without report w
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

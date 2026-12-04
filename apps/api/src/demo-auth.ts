@@ -16,7 +16,7 @@ export const demoWriteEnabled = (env: DemoEnvironment) =>
   demoEnabled(env) && env.DEMO_WRITE_ENABLED === "true";
 
 export const demoEligibility = `u.status = 'active'
-  AND u.role IN ('admin','supervisor','sales_force')
+  AND u.role IN ('owner','admin','supervisor','sales_force')
   AND length(trim(u.display_name)) BETWEEN 1 AND 256
   AND instr(u.display_name, char(0)) = 0
   AND u.display_name NOT GLOB ('*[' || char(1) || '-' || char(31) || char(127) || ']*')

@@ -22,10 +22,18 @@ const sandboxTargetSchema = rejectionSchema.safeExtend({
   telegramUserId: planningIdSchema,
 });
 const approvalUsage =
-  "Format: /approve TELEGRAM_ID admin|supervisor\natau /approve TELEGRAM_ID sales SALES_FORCE_ID\nPastikan identitas Sales Force sudah diverifikasi sebelum menyetujui.";
+  "Format: /approve TELEGRAM_ID owner|admin|supervisor\natau /approve TELEGRAM_ID sales SALES_FORCE_ID\nPastikan identitas Sales Force sudah diverifikasi sebelum menyetujui.";
 const errors = {
   invalid: "Parameter tidak valid. Ketik /help untuk bantuan.",
-  forbidden: "Akses ditolak. Khusus administrator aktif.",
+  forbidden: "Akses ditolak. Khusus Owner atau Admin aktif sesuai kewenangan.",
+  demo_active:
+    "Keluar dari Demo Mode dengan /demo_logout sebelum mendaftarkan akun Telegram.",
+  demo_expired:
+    "Sesi Demo Mode telah berakhir atau berasal dari versi lama. Gunakan /demo_logout sebelum melanjutkan.",
+  demo_unavailable:
+    "Database demo belum tersedia. Akses tetap diblokir; coba /demo_logout setelah layanan pulih.",
+  last_owner:
+    "Owner aktif terakhir tidak dapat dinonaktifkan atau diturunkan perannya.",
   not_found: "Pengguna tidak ditemukan.",
   not_pending:
     "Pengguna bukan berstatus pending. Keputusan tidak diubah (termasuk akun disabled).",
@@ -34,7 +42,7 @@ const errors = {
   invalid_transition:
     "Perubahan tidak valid. /setrole hanya untuk akun active; /disable dari active; /enable dari disabled. Akun pending harus disetujui, akun rejected tidak dapat diaktifkan.",
   protected_admin:
-    "Administrator aktif tidak dapat diturunkan role-nya atau dinonaktifkan melalui bot. Hubungi operator untuk prosedur pemulihan terpisah.",
+    "Admin dilindungi. Hanya Owner aktif dapat mengubah peran atau menonaktifkannya.",
   last_admin:
     "Admin aktif terakhir harus dipertahankan. Perubahan ditolak; gunakan prosedur pemulihan operator yang ditinjau terpisah.",
   association_locked:
@@ -44,7 +52,7 @@ function statusMessage(account: Account | null): string {
   if (!account) return "Kamu belum terdaftar. Gunakan /register.";
   switch (account.status) {
     case "active":
-      return `Akun kamu sudah aktif dengan role ${account.role}.`;
+      return `Akun kamu sudah aktif dengan role ${account.role === "owner" ? "Owner" : account.role}.`;
     case "pending":
       return "Registrasi berhasil atau sedang menunggu persetujuan admin (pending).";
     case "rejected":
@@ -61,6 +69,8 @@ async function result<T>(
   await ctx.reply(errors[response.code]);
   return undefined;
 }
+const displayRole = (role: Account["role"]) =>
+  role === "owner" ? "Owner" : (role ?? "-");
 function profile(account: Account): string {
   return [
     "━━━━━━━━━━━━━━━━━━━━",
@@ -71,7 +81,7 @@ function profile(account: Account): string {
       : `Telegram ID: ${account.telegramUserId}`,
     `Username: ${label(account.username ?? "-")}`,
     `Nama: ${label([account.firstName, account.lastName].filter(Boolean).join(" ")) || "-"}`,
-    `Role: ${account.role ?? "-"}`,
+    `Role: ${displayRole(account.role)}`,
     `Status: ${account.status}`,
     `Sales Force ID: ${label(account.salesForceId ?? "-")}`,
     `Terdaftar: ${new Date(account.createdAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB`,
@@ -195,7 +205,7 @@ export function registerCommands(bot: Bot, api: BotIdentityService) {
           account.realm === "demo"
             ? `ID Sandbox: ${account.sandboxIdentity ?? account.id}`
             : `Telegram ID: ${account.telegramUserId}`,
-          `Role: ${account.role ?? "-"}`,
+          `Role: ${displayRole(account.role)}`,
           `Status: ${account.status}`,
           `Sales Force ID: ${label(account.salesForceId ?? "-")}`,
         ].join("\n")
@@ -211,7 +221,7 @@ export function registerCommands(bot: Bot, api: BotIdentityService) {
     };
     if (args.length > 3 || !(await validMutation(ctx, input, true))) {
       await ctx.reply(
-        "Format: /setrole TELEGRAM_ID admin|supervisor\natau /setrole TELEGRAM_ID sales SALES_FORCE_ID\nRole sales_force juga diterima. Verifikasi ID bisnis SF; asosiasi yang sudah ada tidak dapat diganti."
+        "Format: /setrole TELEGRAM_ID owner|admin|supervisor\natau /setrole TELEGRAM_ID sales SALES_FORCE_ID\nRole sales_force juga diterima. Verifikasi ID bisnis SF; asosiasi yang sudah ada tidak dapat diganti."
       );
       return;
     }

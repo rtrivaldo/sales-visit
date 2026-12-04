@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   Link,
   useLoaderData,
@@ -58,7 +59,7 @@ export function OutletDetailPage() {
           {outlet.name}
         </h1>
       </div>
-      {account?.role === "admin" && managed && (
+      {isAdministrator(account?.role) && managed && (
         <>
           <div className="flex flex-wrap items-start gap-2">
             <OutletEditor row={managed} onMessage={setMessage} />

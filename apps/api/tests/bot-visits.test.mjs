@@ -11,6 +11,7 @@ import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 import { visitReport } from "../../../packages/contracts/tests/visit-fixture.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { submissionId } from "../src/operations.ts";
 import { hashToken } from "../src/web-auth.ts";
@@ -138,8 +139,7 @@ test("new Visit workflow: real webhook/RPC, durable D1, Web parity and Stock Rep
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -256,6 +256,8 @@ test("new Visit workflow: real webhook/RPC, durable D1, Web parity and Stock Rep
             : "Tidak"
           : String(visitReport[key])
       );
+    assert.equal((await draft()).step, "stockChoice");
+    await command(3, "Lewati");
     assert.equal((await draft()).step, "review");
   }
   await t.test(
@@ -267,7 +269,7 @@ test("new Visit workflow: real webhook/RPC, durable D1, Web parity and Stock Rep
       assert.equal(await draft(), null);
       assert.match(
         await command(3, "/buatlaporankunjungan"),
-        /Langkah 1\/18 — Masukkan ID Outlet/
+        /Langkah 1\/19 — Masukkan ID Outlet/
       );
       for (const denied of [1, 2, 4, 5, 99])
         assert.match(
@@ -623,8 +625,10 @@ test("new Visit workflow: real webhook/RPC, durable D1, Web parity and Stock Rep
       await press(button("Ya"));
       await press(button("Tidak"));
       await command(3, "Rp 1.234.000");
+      assert.equal((await draft()).step, "stockChoice");
+      await press(button("Lewati"));
       assert.equal((await draft()).step, "review");
-      assert.match(deliveries.at(-1).text, /Langkah 18\/18/);
+      assert.match(deliveries.at(-1).text, /Langkah 19\/19/);
       const confirm = button("Konfirmasi dan Simpan");
       const cancel = button("Batalkan");
       const confirmed = await press(confirm);

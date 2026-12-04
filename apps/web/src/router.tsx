@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import type {
   OperationalSummary,
   WebSchedulePage,
@@ -55,8 +56,6 @@ import {
   masterSearch,
 } from "@/features/sales-force-management/data";
 import { SalesForceManagementPage } from "@/features/sales-force-management/page";
-import { StockDetailPage } from "@/features/stock-reports/pages/stock-detail-page";
-import { StockEntryPage } from "@/features/stock-reports/pages/stock-entry-page";
 import { AssignmentsPage } from "@/features/supervisor-assignments/pages/assignments-page";
 import { loadUsers, userSearch } from "@/features/user-management/data";
 import { UserManagementPage } from "@/features/user-management/page";
@@ -206,25 +205,37 @@ const schedulesRoute = createRoute({
 const stockEntryRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/stock-reports/new",
-  component: StockEntryPage,
   beforeLoad: () => {
-    if (currentAccount()?.role !== "sales_force")
-      throw redirect({ to: "/overview", replace: true });
+    throw redirect({ to: "/visits/new", replace: true });
   },
 });
 const stockDetailRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/stock-reports/$reportId",
-  loader: ({ params }) =>
-    orNotFound(
+  beforeLoad: async ({ params }) => {
+    const report = await orNotFound(
       api<NamedStockReport>(
         `/stock-reports/${encodeURIComponent(params.reportId)}`
       )
-    ),
+    );
+    if (report.visitId)
+      throw redirect({
+        to: "/visits/$visitId",
+        params: { visitId: report.visitId },
+        replace: true,
+      });
+    throw redirect({ to: "/visits", hash: "historical-stock", replace: true });
+  },
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   notFoundComponent: NotFoundPage,
-  component: StockDetailPage,
+});
+const legacyStocksRoute = createRoute({
+  getParentRoute: () => dashboardRoute,
+  path: "/stock-reports",
+  beforeLoad: () => {
+    throw redirect({ to: "/visits", hash: "historical-stock", replace: true });
+  },
 });
 const overviewRoute = createRoute({
   getParentRoute: () => dashboardRoute,
@@ -273,6 +284,12 @@ const directoryRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/directory",
   beforeLoad: ({ search }) => {
+    if (search.kind === "stock-reports")
+      throw redirect({
+        to: "/visits",
+        hash: "historical-stock",
+        replace: true,
+      });
     if (
       currentAccount()?.role === "sales_force" &&
       search.kind === "sales-force"
@@ -305,7 +322,7 @@ const usersRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/users",
   beforeLoad: () => {
-    if (currentAccount()?.role !== "admin")
+    if (!isAdministrator(currentAccount()?.role))
       throw redirect({ to: "/overview", replace: true });
   },
   validateSearch: userSearch,
@@ -320,7 +337,7 @@ const salesForceMasterRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/master/sales-force",
   beforeLoad: () => {
-    if (currentAccount()?.role !== "admin")
+    if (!isAdministrator(currentAccount()?.role))
       throw redirect({ to: "/overview", replace: true });
   },
   validateSearch: masterSearch,
@@ -379,6 +396,7 @@ export const router = createRouter({
     dashboardRoute.addChildren([
       workspaceRoute,
       schedulesRoute,
+      legacyStocksRoute,
       stockEntryRoute,
       stockDetailRoute,
       overviewRoute,

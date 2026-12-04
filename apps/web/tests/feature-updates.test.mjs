@@ -71,7 +71,7 @@ async function component(path, exported) {
             ({ path: fixture }) => ({
               contents:
                 fixture === "session"
-                  ? "export const useAccount = () => ({role:'admin'}); export const api = (...args) => globalThis.browserFixture.api(...args); export class ApiError extends Error {}"
+                  ? "export const accountCacheKey = () => 'fixture-scope'; export const useAccount = () => ({role:'admin'}); export const api = (...args) => globalThis.browserFixture.api(...args); export class ApiError extends Error {}"
                   : "import {createElement} from 'react'; export const Link = ({children,...props}) => createElement('a',props,children); export const useRouter = () => ({invalidate: async () => {globalThis.browserFixture.invalidations++}});",
               loader: "js",
             })

@@ -2,13 +2,24 @@ import { z } from "zod";
 
 import type { BotActor } from "./identity.ts";
 import { planningIdSchema } from "./planning.ts";
+import { productSchema } from "./product.ts";
+import { stockReportItemSchema } from "./stock-report.ts";
 import { createVisitSchema } from "./write.ts";
 
 export const visitWizardInputSchema = z
   .strictObject({
     messageId: z.number().int().positive().safe(),
     action: z.enum(["start", "cancel", "confirm", "answer", "peek"]),
-    field: z.enum(["outlet", "time", "notes", "followUp"]).optional(),
+    field: z
+      .enum([
+        "outlet",
+        "time",
+        "notes",
+        "followUp",
+        "stockChoice",
+        "stockItems",
+      ])
+      .optional(),
     value: z.string().max(2000).optional(),
     // Optional for backwards-compatible text entry; inline buttons must pin both.
     draftKey: z.uuid().optional(),
@@ -23,8 +34,13 @@ export const visitWizardInputSchema = z
   );
 export type VisitWizardInput = z.infer<typeof visitWizardInputSchema>;
 export const visitDraftPayloadSchema = createVisitSchema
-  .omit({ stockReport: true })
   .extend({
+    stockMode: z.enum(["include", "skip"]).optional(),
+    stockItems: z.array(stockReportItemSchema.strict()).max(100).optional(),
+    stockCatalog: z
+      .array(productSchema.pick({ id: true, name: true }))
+      .max(100)
+      .optional(),
     outletId: planningIdSchema,
     outletName: z.string(),
     outletBusinessId: z.string().optional(),
@@ -38,6 +54,8 @@ export type VisitDraftStep =
   | "time"
   | "notes"
   | "followUp"
+  | "stockChoice"
+  | "stockItems"
   | "review"
   | "submitting"
   | "submitted"

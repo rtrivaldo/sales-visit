@@ -104,7 +104,7 @@ export class ScheduleOperations {
       "salesForceCode" in filter && typeof filter.salesForceCode === "string"
         ? filter.salesForceCode
         : null;
-    const codeScope = `(EXISTS (SELECT 1 FROM actor WHERE role = 'admin') OR EXISTS (
+    const codeScope = `(EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin')) OR EXISTS (
       SELECT 1 FROM sales_force_supervisors a JOIN actor ON actor.userId = a.supervisor_user_id
       WHERE actor.role = 'supervisor' AND a.sales_force_id = sf.id))`;
     const codeMatch = `SELECT sf.id FROM sales_force sf WHERE sf.id = ? COLLATE NOCASE
@@ -113,14 +113,14 @@ export class ScheduleOperations {
     // Telegram targets must yield the same result, even when no plan matches.
     const target = `SELECT target_link.sales_force_id FROM (${verifiedLinks}) target_link
       WHERE target_link.telegram_user_id = ? AND (
-        EXISTS (SELECT 1 FROM actor WHERE role = 'admin') OR EXISTS (
+        EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin')) OR EXISTS (
           SELECT 1 FROM sales_force_supervisors target_assignment JOIN actor
             ON actor.userId = target_assignment.supervisor_user_id
           WHERE actor.role = 'supervisor'
             AND target_assignment.sales_force_id = target_link.sales_force_id))`;
     const scope = own
       ? "s.sales_force_id = (SELECT salesForceId FROM actor)"
-      : `(EXISTS (SELECT 1 FROM actor WHERE role = 'admin') OR EXISTS (
+      : `(EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin')) OR EXISTS (
           SELECT 1 FROM sales_force_supervisors assignment JOIN actor ON actor.userId = assignment.supervisor_user_id
           WHERE actor.role = 'supervisor' AND assignment.sales_force_id = s.sales_force_id))
         AND (? IS NULL OR s.sales_force_id = ?) AND (? IS NULL OR s.sales_force_id = (${target}))

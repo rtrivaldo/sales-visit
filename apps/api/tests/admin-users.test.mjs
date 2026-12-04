@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { IdentityOperations } from "../src/identity.ts";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
@@ -28,8 +29,7 @@ async function setup(t) {
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

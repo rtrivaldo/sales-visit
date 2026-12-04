@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from "react";
 
 import { ChannelBadge } from "@/components/channel-badge";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { ReadPagination } from "@/components/read-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,11 +34,7 @@ import {
 } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import {
   Table,
   TableBody,
@@ -48,6 +45,7 @@ import {
 } from "@/components/ui/table";
 import { api, ApiError, type DownloadFile } from "@/features/auth/session";
 import { useAccount } from "@/features/auth/session";
+import { ReportHistory } from "@/features/stock-reports/components/report-history";
 import { FilterSelect } from "@/features/visits/components/filter-select";
 import type { VisitFilters } from "@/features/visits/lib/filter-visits";
 import { visitFilterQuery } from "@/features/visits/lib/visit-reads";
@@ -72,6 +70,7 @@ export function VisitsPage() {
   const results = data.items;
   const [exporting, setExporting] = useState(false),
     [exportMessage, setExportMessage] = useState("");
+  const [searchReset, setSearchReset] = useState(0);
   const exportBusy = useRef(false);
   const exportExcel = async () => {
     if (exportBusy.current) return;
@@ -133,8 +132,10 @@ export function VisitsPage() {
       replace: true,
       resetScroll: false,
     });
-  const reset = () =>
+  const reset = () => {
+    setSearchReset((value) => value + 1);
     void navigate({ search: {}, replace: true, resetScroll: false });
+  };
   const filtered = Object.values(filters).some(Boolean);
   return (
     <>
@@ -187,11 +188,13 @@ export function VisitsPage() {
                 Cari kunjungan
               </FieldLabel>
               <InputGroup>
-                <InputGroupInput
+                <DebouncedSearchInput
+                  key={searchReset}
+                  grouped
                   id="visit-search"
                   placeholder="Cari ID / nama outlet, ID kunjungan, atau catatan…"
                   value={filters.q}
-                  onChange={(event) => update("q", event.target.value)}
+                  onValueChange={(value) => update("q", value)}
                 />
                 <InputGroupAddon>
                   <MagnifyingGlassIcon />
@@ -503,6 +506,7 @@ export function VisitsPage() {
           </p>
         </CardContent>
       </Card>
+      <ReportHistory />
     </>
   );
 }

@@ -14,7 +14,7 @@ import type { NamedVisit, Reference } from "./dashboard.ts";
 import { formatRupiah } from "./visit-report.ts";
 
 export interface OperationalSummary {
-  role: "admin" | "supervisor" | "sales_force";
+  role: "owner" | "admin" | "supervisor" | "sales_force";
   name: string;
   readOnly: boolean;
   salesForceId: string | null;
@@ -27,6 +27,7 @@ export interface OperationalSummary {
   assignedOutlets: number;
   salesForce: number;
   users: {
+    owner?: number;
     admin: number;
     supervisor: number;
     sales_force: number;
@@ -50,6 +51,7 @@ export interface OperationalSummary {
   recentVisits: NamedVisit[];
   recentStock: {
     id: string;
+    visitId?: string;
     outletId: string;
     reportedAt: string;
     outlet: Reference | null;
@@ -88,7 +90,7 @@ export function summaryText(s: OperationalSummary): string {
     `Nama: ${name}${s.salesForceId ? `\nKode SF: ${[...s.salesForceId].slice(0, 256).join("")}` : ""}\nPeriode: ${period}`,
     ...(s.users
       ? [
-          `👥 PENGGUNA\nAdmin: ${count(s.users.admin)}\nSupervisor: ${count(s.users.supervisor)}\nSales: ${count(s.users.sales_force)}\nPending: ${count(s.users.pending)}`,
+          `👥 PENGGUNA\nOwner: ${count(s.users.owner ?? 0)}\nAdmin: ${count(s.users.admin)}\nSupervisor: ${count(s.users.supervisor)}\nSales: ${count(s.users.sales_force)}\nPending: ${count(s.users.pending)}`,
         ]
       : [`👥 CAKUPAN\nSales Force: ${count(s.salesForce)}`]),
     `Outlet terjadwal: ${count(s.assignedOutlets)}`,

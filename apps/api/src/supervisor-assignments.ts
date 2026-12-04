@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -21,7 +22,7 @@ const adminGuard = `EXISTS (SELECT 1 FROM web_sessions session JOIN users actor 
     AND session.expires_at > unixepoch('subsec')*1000
     AND ((session.demo_mode=0 AND EXISTS(SELECT 1 FROM telegram_identities proof WHERE proof.user_id=actor.id))
       OR (session.demo_mode=1 AND ${dedicatedDemoSql}))
-    AND actor.status = 'active' AND actor.role = 'admin')`;
+    AND actor.status = 'active' AND actor.role IN ('owner','admin'))`;
 const assignmentFields = `sf.id AS salesForceId, sf.name AS salesForceName,
   assignment.supervisor_user_id AS supervisorUserId,
   coalesce(supervisor.display_name, nullif(trim(coalesce(identity.first_name, '') || ' ' || coalesce(identity.last_name, '')), ''), supervisor.id) AS supervisorName,
@@ -43,7 +44,8 @@ export function supervisorAssignmentRoutes() {
       if (account?.demo && c.req.method === "PUT" && !demoWriteEnabled(c.env))
         return c.json({ error: "Forbidden" }, 403);
       if (!account) return c.json({ error: "Unauthorized" }, 401);
-      if (account.role !== "admin") return c.json({ error: "Forbidden" }, 403);
+      if (!isAdministrator(account.role))
+        return c.json({ error: "Forbidden" }, 403);
       c.set("account", account);
       await next();
     });

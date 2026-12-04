@@ -34,7 +34,7 @@ export function AdminGettingStarted() {
             Setujui akun dan tentukan perannya di{" "}
             <Link
               to="/users"
-              search={{ after: "", pendingAfter: "", status: "" }}
+              search={{ q: "", after: "", pendingAfter: "", status: "" }}
             >
               Pengguna & Akses
             </Link>

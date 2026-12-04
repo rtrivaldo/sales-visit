@@ -8,6 +8,7 @@ import * as XLSX from "@e965/xlsx";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
 import { migrateDatabase } from "./helpers/dual-d1.mjs";
@@ -44,17 +45,14 @@ async function setup(t) {
   await migrateDatabase(real);
   const executeReal = (sql) =>
     real.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => real.prepare(s))
     );
   const execute = (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -141,8 +139,13 @@ test("ownership migration is additive, honors verified provenance and does not c
       .filter((f) => f.endsWith(".sql") && f < "0019")
       .toSorted())
       db.exec(readFileSync(new URL(file, dir), "utf8"));
+    // This test intentionally exercises the pre-Owner schema; its historical
+    // fixture must not contain a role only introduced in 0022.
     db.exec(
-      readFileSync(new URL("../seeds/demo.sql", import.meta.url), "utf8")
+      readFileSync(
+        new URL("../seeds/demo.sql", import.meta.url),
+        "utf8"
+      ).replace(/^.*demo-owner-01.*\r?\n/m, "")
     );
     db.exec(`UPDATE users SET display_name='Unverified edit' WHERE id='demo-supervisor-04';
       INSERT INTO users(id,display_name,status,role) VALUES ('demo-prefix-collision','Non-demo collision','active','supervisor'),('verified-fixture','Verified fixture','active','supervisor');`);
@@ -211,7 +214,7 @@ test("Demo Admin management is owned, writable, audited, pageable and read-only 
   let response = await f.request("/admin/users", f.token);
   assert.equal(response.status, 200, await response.clone().text());
   let users = await response.json();
-  assert.equal(users.items.length, 20);
+  assert.equal(users.items.length, 21);
   assert.ok(users.items.every((u) => u.telegramUserId === null));
   let sf = await (
     await f.request("/admin/sales-force?limit=100", f.token)

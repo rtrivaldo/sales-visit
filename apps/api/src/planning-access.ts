@@ -25,11 +25,11 @@ const webActorCte = `WITH actor AS (
       AND (SELECT count(*) FROM users WHERE sales_force_id = sf.id) = 1))
 )`;
 const policies = {
-  admin: "EXISTS (SELECT 1 FROM actor WHERE role = 'admin')",
+  admin: "EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin'))",
   catalog:
-    "EXISTS (SELECT 1 FROM actor WHERE role IN ('admin', 'supervisor') OR (role = 'sales_force' AND salesForceId IS NOT NULL AND (SELECT count(*) FROM users claimant WHERE claimant.sales_force_id = actor.salesForceId) = 1))",
+    "EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin', 'supervisor') OR (role = 'sales_force' AND salesForceId IS NOT NULL AND (SELECT count(*) FROM users claimant WHERE claimant.sales_force_id = actor.salesForceId) = 1))",
   monitoring:
-    "EXISTS (SELECT 1 FROM actor WHERE role IN ('admin', 'supervisor'))",
+    "EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin', 'supervisor'))",
   own: "EXISTS (SELECT 1 FROM actor WHERE role = 'sales_force' AND salesForceId IS NOT NULL)",
 } as const;
 export type PlanningPolicy = keyof typeof policies;

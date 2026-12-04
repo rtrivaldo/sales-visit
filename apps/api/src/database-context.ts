@@ -19,7 +19,7 @@ export class DatabaseUnavailable extends Error {}
 // Compatibility policy only, never a source of authenticated account realm.
 // Both databases have the same schema; guarded setup marks only DEMO_DB.
 export const dedicatedDemoSql =
-  "EXISTS(SELECT 1 FROM database_metadata WHERE singleton=1 AND realm='demo')";
+  "EXISTS(SELECT 1 FROM database_metadata WHERE singleton=1 AND realm='demo' AND maintenance=0)";
 
 export async function realDatabase(database: D1Database): Promise<D1Database> {
   const marker = await database
@@ -44,9 +44,9 @@ export async function demoDatabase(
   )
     throw new DatabaseUnavailable("Database demo tidak tersedia.");
   const marker = await env.DEMO_DB.prepare(
-    "SELECT realm FROM database_metadata WHERE singleton=1"
-  ).first<{ realm: string }>();
-  if (marker?.realm !== "demo")
+    "SELECT realm,maintenance FROM database_metadata WHERE singleton=1"
+  ).first<{ realm: string; maintenance: number }>();
+  if (marker?.realm !== "demo" || (!revokeOnly && marker.maintenance !== 0))
     throw new DatabaseUnavailable("Database demo belum diinisialisasi.");
   return env.DEMO_DB;
 }

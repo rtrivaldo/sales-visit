@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import { completion, type OperationalSummary } from "@sales-visit/contracts";
 import { createDb, salesForce, sql } from "@sales-visit/db";
 import type { Context } from "hono";
@@ -50,8 +51,8 @@ export async function operationalSummary(c: Context<WebEnv>) {
     `SELECT count(*) AS visits,count(DISTINCT outlet_id) AS outlets,sum(total_purchase*1.0) AS totalPurchase,count(total_purchase) AS knownPurchaseReports,count(*)-count(total_purchase) AS missingPurchaseReports FROM monthly`,
     `SELECT coalesce(sum(is_cvm_active=1),0) AS cvm,coalesce(sum(is_voice_active=1),0) AS voice,coalesce(sum(is_digital_active=1),0) AS digital,coalesce(sum(is_cvm_active IS NULL OR is_voice_active IS NULL OR is_digital_active IS NULL),0) AS unknown FROM latest WHERE position=1`,
     `SELECT coalesce(sum(reported_at>=${clock.start} AND reported_at<${clock.start + 86400000}),0) AS today,coalesce(sum(reported_at>=${clock.monthStart} AND reported_at<${clock.monthEnd}),0) AS month FROM reports`,
-    `SELECT id,outlet_id AS outletId,reported_at AS reportedAt,(SELECT name FROM outlets WHERE id=outlet_id) AS outletName FROM reports ORDER BY reported_at DESC,id LIMIT 5`,
-    `SELECT u.role,count(*) AS count FROM users u WHERE EXISTS(SELECT 1 FROM actor WHERE role='admin') AND ${demo ? demoEligibility : "EXISTS(SELECT 1 FROM telegram_identities t WHERE t.user_id=u.id)"} AND u.status='active' GROUP BY u.role UNION ALL SELECT 'pending',count(*) FROM users u WHERE EXISTS(SELECT 1 FROM actor WHERE role='admin') AND u.status='pending' AND ${demo ? "1" : "EXISTS(SELECT 1 FROM telegram_identities t WHERE t.user_id=u.id)"}`,
+    `SELECT id,visit_id AS visitId,outlet_id AS outletId,reported_at AS reportedAt,(SELECT name FROM outlets WHERE id=outlet_id) AS outletName FROM reports ORDER BY reported_at DESC,id LIMIT 5`,
+    `SELECT u.role,count(*) AS count FROM users u WHERE EXISTS(SELECT 1 FROM actor WHERE role IN ('owner','admin')) AND ${demo ? demoEligibility : "EXISTS(SELECT 1 FROM telegram_identities t WHERE t.user_id=u.id)"} AND u.status='active' GROUP BY u.role UNION ALL SELECT 'pending',count(*) FROM users u WHERE EXISTS(SELECT 1 FROM actor WHERE role IN ('owner','admin')) AND u.status='pending' AND ${demo ? "1" : "EXISTS(SELECT 1 FROM telegram_identities t WHERE t.user_id=u.id)"}`,
   ];
   const rows = await businessDatabase(c).batch<Record<string, unknown>>(
     queries.map((query) =>
@@ -99,15 +100,15 @@ export async function operationalSummary(c: Context<WebEnv>) {
     },
     assignedOutlets: daily.assignedOutlets,
     salesForce: daily.salesForce,
-    users:
-      account.role === "admin"
-        ? {
-            admin: counts.admin ?? 0,
-            supervisor: counts.supervisor ?? 0,
-            sales_force: counts.sales_force ?? 0,
-            pending: counts.pending ?? 0,
-          }
-        : null,
+    users: isAdministrator(account.role)
+      ? {
+          owner: counts.owner ?? 0,
+          admin: counts.admin ?? 0,
+          supervisor: counts.supervisor ?? 0,
+          sales_force: counts.sales_force ?? 0,
+          pending: counts.pending ?? 0,
+        }
+      : null,
     today: completion(daily.scheduled, daily.completed),
     month: monthly,
     activity: rows[2]!.results[0] as OperationalSummary["activity"],
@@ -119,6 +120,7 @@ export async function operationalSummary(c: Context<WebEnv>) {
     })),
     recentStock: rows[4]!.results.map((row) => ({
       id: String(row.id),
+      ...(row.visitId ? { visitId: String(row.visitId) } : {}),
       outletId: String(row.outletId),
       reportedAt: new Date(Number(row.reportedAt)).toISOString(),
       outlet: { id: String(row.outletId), name: String(row.outletName) },

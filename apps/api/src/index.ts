@@ -290,11 +290,18 @@ export function createApp(
   });
 
   app.get("/stock-reports", async (c) => {
+    const linked = c.req.query("visitId");
+    const association = linked
+      ? sql`${stockReports.visitId}=${linked} AND EXISTS(SELECT 1 FROM visits linked_visit WHERE linked_visit.id=${linked} AND ${operationalScope(c.get("account").id, sql.raw("linked_visit.sales_force_id"))})`
+      : c.req.query("unlinked") === "true"
+        ? sql`${stockReports.visitId} IS NULL`
+        : sql`1=1`;
     const query = createDb(businessDatabase(c)).query.stockReports.findMany({
       ...page(c),
       where: (table, { and, eq }) =>
         and(
           operationalScope(c.get("account").id, table.reporterSalesForceId),
+          association,
           c.req.query("reporterSalesForceId")
             ? eq(
                 table.reporterSalesForceId,
@@ -325,6 +332,7 @@ export function createApp(
       return c.json((await query).map(toStockReport));
     const conditions = [
       operationalScope(c.get("account").id, stockReports.reporterSalesForceId),
+      association,
     ];
     for (const key of ["reporterSalesForceId", "salesForceId"] as const) {
       const value = c.req.query(key);

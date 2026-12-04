@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
+
 const actor = (id) => ({
   telegramUserId: String(id),
   firstName: "Pengguna sintetis",
@@ -114,8 +116,7 @@ test("registration, authorization and verified webhook across real Worker RPC + 
         ""
       );
       await db.batch(
-        sql
-          .split(";")
+        sqlStatements(sql)
           .map((s) => s.trim())
           .filter(Boolean)
           .map((s) => db.prepare(s))
@@ -239,8 +240,7 @@ test("registration, authorization and verified webhook across real Worker RPC + 
       .replaceAll("<internal-user-id>", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
       .replaceAll("<telegram-bot-user-id>", "900");
     await db.batch(
-      bootstrap
-        .split(";")
+      sqlStatements(bootstrap)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -299,7 +299,7 @@ test("registration, authorization and verified webhook across real Worker RPC + 
       async () => {
         await register(120);
         await register(121);
-        assert.equal((await approve(900, 120, "owner")).code, "invalid");
+        assert.equal((await approve(900, 120, "owner")).code, "forbidden");
         assert.equal((await approve(900, 120, "sales")).code, "invalid");
         assert.equal(
           (await approve(900, 120, "sales", "missing")).code,
@@ -695,7 +695,7 @@ test("registration, authorization and verified webhook across real Worker RPC + 
           );
         }
         for (const extra of [
-          { role: "owner" },
+          { role: "root" },
           { role: "sales" },
           { role: "admin", salesForceId: "sf-test" },
           { role: "admin", actor: "900" },

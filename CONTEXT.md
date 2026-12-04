@@ -8,6 +8,10 @@ A shared vocabulary for Sales Visit contributors and coding agents. This file de
 A field staff member responsible for visiting assigned outlets and recording visit outcomes.
 _Avoid_: Using **sales** ambiguously for both the staff member and sales volume.
 
+**Owner**:
+An administrative account with authority over protected administrative accounts.
+_Avoid_: Assuming there can be only one Owner or equating the role with a bootstrap Telegram ID.
+
 **Admin**:
 An internal operator who maintains operational master data and reviews reports.
 _Avoid_: Assuming Admin is the only Web Dashboard user.

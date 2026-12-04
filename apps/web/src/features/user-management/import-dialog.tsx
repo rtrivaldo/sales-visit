@@ -1,4 +1,5 @@
 import { UploadSimpleIcon } from "@phosphor-icons/react";
+import { isAdministrator } from "@sales-visit/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -192,7 +193,7 @@ export function ImportUsersDialog() {
                 ))}
               </TableBody>
             </Table>
-            {preview.rows.some((row) => row.role === "admin") && (
+            {preview.rows.some((row) => isAdministrator(row.role)) && (
               <Field orientation="horizontal">
                 <Input
                   id="confirm-import-admins"
@@ -204,7 +205,8 @@ export function ImportUsersDialog() {
                   onChange={(e) => setAdmins(e.target.checked)}
                 />
                 <FieldLabel htmlFor="confirm-import-admins" required>
-                  Saya mengonfirmasi pembuatan akun dengan akses Admin.
+                  Saya mengonfirmasi pembuatan akun dengan akses Owner atau
+                  Admin.
                 </FieldLabel>
               </Field>
             )}
@@ -213,7 +215,8 @@ export function ImportUsersDialog() {
                 busy ||
                 uncertain ||
                 !!preview.invalid ||
-                (preview.rows.some((row) => row.role === "admin") && !admins)
+                (preview.rows.some((row) => isAdministrator(row.role)) &&
+                  !admins)
               }
               onClick={() =>
                 void run(async () => {

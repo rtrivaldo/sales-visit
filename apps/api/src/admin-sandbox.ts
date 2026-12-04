@@ -20,8 +20,8 @@ export function managementGuard(
 ) {
   return `EXISTS(SELECT 1 FROM web_sessions session JOIN users a ON a.id=session.user_id
  WHERE session.token_hash=? AND session.revoked_at IS NULL AND session.expires_at>unixepoch('subsec')*1000
- AND a.status='active' AND a.role='admin' AND session.demo_mode=${demo ? 1 : 0}
- AND ${demo ? `${(write ? demoWriteEnabled(env) : demoEnabled(env)) ? 1 : 0}=1 AND ${demoEligibility.replaceAll("u.", "a.")} AND ${managementUserScope("a", true)}` : "EXISTS(SELECT 1 FROM telegram_identities real_actor WHERE real_actor.user_id=a.id)"})`;
+ AND a.status='active' AND a.role IN ('owner','admin') AND session.demo_mode=${demo ? 1 : 0}
+ AND ${demo ? `${(write ? demoWriteEnabled(env) : demoEnabled(env)) ? 1 : 0}=1 AND ${dedicatedDemoSql} AND ${demoEligibility.replaceAll("u.", "a.")} AND ${managementUserScope("a", true)}` : "EXISTS(SELECT 1 FROM telegram_identities real_actor WHERE real_actor.user_id=a.id)"})`;
 }
 // Classification only, never authorization: distinguish an active credential
 // denied a capability from an expired/disabled one without reading target data.
@@ -59,7 +59,7 @@ export async function sandboxAudit(
   const target = table === "access_audit" ? "target_user_id" : "sales_force_id";
   return db
     .prepare(`INSERT INTO demo_write_audit(id,actor_id,effective_user_id,effective_role,operation,target_id,session_id,environment,created_at)
- SELECT id||':demo',coalesce((SELECT 'telegram:'||telegram_actor_id FROM web_sessions WHERE token_hash=?),?),actor_user_id,'admin',action,${target},?,?,unixepoch()*1000 FROM ${table}
+ SELECT id||':demo',coalesce((SELECT 'telegram:'||telegram_actor_id FROM web_sessions WHERE token_hash=?),?),actor_user_id,${table === "access_audit" ? "CASE WHEN actor_user_id=target_user_id THEN json_extract(before_state,'$.role') ELSE (SELECT role FROM users WHERE id=actor_user_id) END" : "(SELECT role FROM users WHERE id=actor_user_id)"},action,${target},?,?,unixepoch()*1000 FROM ${table}
  WHERE id IN (SELECT value FROM json_each(?)) AND actor_user_id=(SELECT user_id FROM web_sessions WHERE token_hash=?)
  ON CONFLICT(id) DO NOTHING`)
     .bind(

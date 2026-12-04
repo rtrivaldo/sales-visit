@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../../scripts/demo-refresh-preflight.mjs";
+
 export async function migrateDatabase(db) {
   const folder = new URL(
     "../../../../packages/db/migrations/",
@@ -15,8 +17,7 @@ export async function migrateDatabase(db) {
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

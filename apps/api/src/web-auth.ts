@@ -19,7 +19,7 @@ import {
 export { demoEnabled, demoEligibility } from "./demo-auth.ts";
 
 import {
-  FirstAdminBootstrapError,
+  FirstOwnerBootstrapError,
   IdentityOperations,
   type BootstrapEnvironment,
 } from "./identity.ts";
@@ -40,7 +40,7 @@ export const hashToken = async (token: string) =>
   ).join("");
 export interface WebAccount {
   id: string;
-  role: "admin" | "supervisor" | "sales_force";
+  role: "owner" | "admin" | "supervisor" | "sales_force";
   salesForceId: string | null;
   name: string;
   realm?: "real" | "demo";
@@ -170,7 +170,7 @@ export async function liveAccount(
     CASE WHEN t.user_id IS NOT NULL THEN coalesce(t.first_name, u.display_name, 'Akun Telegram')
       ELSE trim(u.display_name) END AS name FROM users u
     LEFT JOIN telegram_identities t ON t.user_id = u.id
-    WHERE u.id = ? AND u.status = 'active' AND u.role IN ('admin','supervisor','sales_force')
+    WHERE u.id = ? AND u.status = 'active' AND u.role IN ('owner','admin','supervisor','sales_force')
       AND (t.user_id IS NOT NULL OR (${demoEligibility}))`)
     .bind(userId)
     .first<WebAccount>();
@@ -415,9 +415,9 @@ export function authRoutes(keys: JWTVerifyGetKey = telegramKeys) {
     } catch (error) {
       // Operator-actionable diagnostics, never the token, profile or challenge.
       console.error(
-        error instanceof FirstAdminBootstrapError
+        error instanceof FirstOwnerBootstrapError
           ? error.message
-          : "First Admin initialization database failure: inspect schema and binding"
+          : "First Owner initialization database failure: inspect schema and binding"
       );
       return c.json(
         { error: "Inisialisasi Admin gagal. Hubungi operator." },

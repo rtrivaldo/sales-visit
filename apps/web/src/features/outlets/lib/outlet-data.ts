@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import type {
   NamedStockReport,
   OutletReadDetail,
@@ -31,7 +32,7 @@ export async function loadOutletDetail(
   reportOffset: number
 ) {
   let managed: ManagedOutlet | null = null;
-  if (currentAccount()?.role === "admin") {
+  if (isAdministrator(currentAccount()?.role)) {
     try {
       managed = await api<ManagedOutlet>(
         `/admin/outlets/detail?${new URLSearchParams({ id: outletId })}`

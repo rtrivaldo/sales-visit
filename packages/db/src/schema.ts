@@ -16,10 +16,15 @@ export const databaseMetadata = sqliteTable(
   {
     singleton: integer("singleton").primaryKey().notNull(),
     realm: text("realm", { enum: ["real", "demo"] }).notNull(),
+    maintenance: integer("maintenance").notNull().default(0),
   },
   (table) => [
     check("database_metadata_singleton", sql`${table.singleton}=1`),
     check("database_metadata_realm", sql`${table.realm} IN ('real','demo')`),
+    check(
+      "database_metadata_maintenance",
+      sql`${table.maintenance} IN (0,1) AND (${table.realm}='demo' OR ${table.maintenance}=0)`
+    ),
   ]
 );
 export const maintenanceArchive = sqliteTable(
@@ -98,7 +103,9 @@ export const users = sqliteTable(
     })
       .notNull()
       .default("pending"),
-    role: text("role", { enum: ["admin", "supervisor", "sales_force"] }),
+    role: text("role", {
+      enum: ["owner", "admin", "supervisor", "sales_force"],
+    }),
     salesForceId: text("sales_force_id").references(() => salesForce.id, {
       onDelete: "restrict",
       onUpdate: "restrict",
@@ -116,7 +123,7 @@ export const users = sqliteTable(
     ),
     check(
       "users_role_valid",
-      sql`${table.role} is null or ${table.role} in ('admin', 'supervisor', 'sales_force')`
+      sql`${table.role} is null or ${table.role} in ('owner','admin', 'supervisor', 'sales_force')`
     ),
     check(
       "users_approved_role_required",
@@ -147,6 +154,24 @@ export const firstAdminBootstrap = sqliteTable(
       "first_admin_telegram_id",
       sql`length(${table.telegramUserId}) > 0 AND ${table.telegramUserId} NOT GLOB '*[^0-9]*' AND substr(${table.telegramUserId}, 1, 1) BETWEEN '1' AND '9'`
     ),
+  ]
+);
+
+export const firstOwnerBootstrap = sqliteTable(
+  "first_owner_bootstrap",
+  {
+    singleton: integer("singleton").primaryKey().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: "restrict" }),
+    telegramUserId: text("telegram_user_id").notNull(),
+    kind: text("kind", { enum: ["fresh", "upgrade"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check("first_owner_singleton", sql`${table.singleton}=1`),
+    check("first_owner_kind", sql`${table.kind} IN ('fresh','upgrade')`),
   ]
 );
 
@@ -221,7 +246,7 @@ export const telegramDemoVisitDrafts = sqliteTable(
   (t) => [
     check(
       "demo_visit_step",
-      sql`${t.step} IN ('outlet','time','notes','followUp','review','submitting','submitted','cancelled','expired')`
+      sql`${t.step} IN ('outlet','time','notes','followUp','stockChoice','stockItems','review','submitting','submitted','cancelled','expired')`
     ),
     check("demo_visit_payload", sql`json_valid(${t.payload})`),
     check(
@@ -258,7 +283,7 @@ export const demoWriteAudit = sqliteTable(
     index("demo_write_audit_target").on(t.targetId),
     check(
       "demo_write_role",
-      sql`${t.effectiveRole} IN ('admin','supervisor','sales_force')`
+      sql`${t.effectiveRole} IN ('owner','admin','supervisor','sales_force')`
     ),
     check(
       "demo_write_environment",
@@ -783,6 +808,8 @@ export const telegramVisitDrafts = sqliteTable(
         "time",
         "notes",
         "followUp",
+        "stockChoice",
+        "stockItems",
         "review",
         "submitting",
         "submitted",
@@ -803,7 +830,7 @@ export const telegramVisitDrafts = sqliteTable(
     unique("telegram_visit_drafts_key_unique").on(table.key),
     check(
       "telegram_visit_drafts_step_valid",
-      sql`${table.step} in ('outlet','time','notes','followUp','review','submitting','submitted','cancelled','expired')`
+      sql`${table.step} in ('outlet','time','notes','followUp','stockChoice','stockItems','review','submitting','submitted','cancelled','expired')`
     ),
     check(
       "telegram_visit_drafts_payload_json",

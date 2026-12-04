@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   Link,
   useLoaderData,
@@ -6,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { ReadPagination } from "@/components/read-pagination";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,7 +19,6 @@ import {
 } from "@/components/ui/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -53,7 +54,7 @@ export function OutletsPage() {
             : "Master Outlet dan riwayat operasional sesuai akses Anda."}
         </p>
       </div>
-      {account?.role === "admin" && (
+      {isAdministrator(account?.role) && (
         <>
           <div className="flex flex-wrap gap-2">
             <OutletEditor onMessage={setMessage} />
@@ -82,13 +83,13 @@ export function OutletsPage() {
             <FieldLabel htmlFor="outlet-search">
               Cari nama atau ID Outlet
             </FieldLabel>
-            <Input
+            <DebouncedSearchInput
               id="outlet-search"
               value={q}
               maxLength={200}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 void navigate({
-                  search: { q: e.target.value, offset: 0 },
+                  search: { q: value, offset: 0 },
                   replace: true,
                   resetScroll: false,
                 })

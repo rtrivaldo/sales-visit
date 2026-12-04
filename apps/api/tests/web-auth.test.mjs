@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { getPlatformProxy } from "wrangler";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken, verifyTelegram } from "../src/web-auth.ts";
 
@@ -174,9 +175,7 @@ test("Web sessions and authorized reads on disposable local D1", async (t) => {
   const db = env.DB;
   const sql = async (text) =>
     db.batch(
-      text
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(text.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))

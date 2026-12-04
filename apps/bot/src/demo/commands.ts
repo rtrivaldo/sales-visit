@@ -12,6 +12,7 @@ import {
 import { refreshCommandMenu } from "../registration/menu.ts";
 
 const roles = [
+  ["owner", "Owner"],
   ["admin", "Admin"],
   ["supervisor", "Supervisor"],
   ["sales_force", "Sales Force"],
@@ -30,7 +31,7 @@ function status(result: BotDemoResult) {
   if (!result.data)
     return "Demo Mode tidak aktif. Autentikasi Telegram normal berlaku. Ketik /demo untuk daftar akun.";
   const { account, expiresAt } = result.data;
-  return `Akun: ${label(account.name)}\nRole: ${roleName(account.role)}\nID: ${displayId(account.id)}\nSisa sesi: ${Math.max(0, Math.ceil((expiresAt - Date.now()) / 60000))} menit.\n${result.data.writable ? "Laporan Sales Force tersimpan di database Development. Pengguna dan Sales Force dikelola melalui Web; perintah Admin Telegram belum tersedia." : "Data operasional hanya baca; Sales Force dapat mencoba simulasi laporan kunjungan."} /demo_login account_id untuk ganti akun; /demo_logout untuk keluar.`;
+  return `Akun: ${label(account.name)}\nRole: ${roleName(account.role)}\nID: ${displayId(account.id)}\nSisa sesi: ${Math.max(0, Math.ceil((expiresAt - Date.now()) / 60000))} menit.\n${result.data.writable ? "Perubahan tersimpan di database demo terpisah. Gunakan /help untuk perintah sesuai peran." : "Data operasional hanya baca; Sales Force dapat mencoba simulasi laporan kunjungan."} /demo_login account_id untuk ganti akun; /demo_logout untuk keluar.`;
 }
 export function demoCommands(bot: Bot, api: BotIdentityService) {
   bot.command("demo", async (ctx) => {
@@ -91,7 +92,7 @@ export function demoCommands(bot: Bot, api: BotIdentityService) {
     }
     await refreshCommandMenu(ctx, api);
     await ctx.reply(
-      `Demo Mode aktif.\n\nAkun: ${label(result.data.account.name)}\nRole: ${roleName(result.data.account.role)}\nSesi: 60 menit. ${result.data.writable ? "Laporan Sales Force tersimpan di database Development. Pengguna dan Sales Force dikelola melalui Web; perintah Admin Telegram belum tersedia." : `Data operasional hanya baca; ${result.data.account.role === "sales_force" ? "laporan kunjungan dapat dicoba sebagai simulasi." : "simulasi laporan kunjungan hanya untuk Sales Force."}`}\n\nGunakan /help untuk perintah yang tersedia.\n/demo_status untuk memeriksa sesi.\n/demo_logout untuk keluar.`
+      `Demo Mode aktif.\n\nAkun: ${label(result.data.account.name)}\nRole: ${roleName(result.data.account.role)}\nSesi: 60 menit. ${result.data.writable ? "Perubahan tersimpan di database demo terpisah. Gunakan /help untuk perintah sesuai peran." : `Data operasional hanya baca; ${result.data.account.role === "sales_force" ? "laporan kunjungan dapat dicoba sebagai simulasi." : "simulasi laporan kunjungan hanya untuk Sales Force."}`}\n\nGunakan /help untuk perintah yang tersedia.\n/demo_status untuk memeriksa sesi.\n/demo_logout untuk keluar.`
     );
   });
   bot.command("demo_status", async (ctx) => {

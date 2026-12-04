@@ -73,8 +73,8 @@ startup and must not be used remotely for this rollout.
 
 ## Fixtures and synchronization
 
-The deterministic fixture builder provides 2 Admins, 4 Supervisors, 14 Sales Force
-users, 35 Outlets, 4 Products, 156 Visits and 78 Stock Reports with their items and
+The deterministic fixture builder provides 1 Owner (**Pemilik Demo**,
+`demo-owner-01`), 2 Admins, 4 Supervisors, 14 Sales Force users (21 total), 35 Outlets, 4 Products, 156 Visits and 78 Stock Reports with their items and
 schedules. Guarded refresh updates the reporting calendar while protecting
 modified/user-created records and real provenance receipts. Do not execute raw
 seed SQL against the production-critical real DB.

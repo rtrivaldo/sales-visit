@@ -35,10 +35,10 @@ export const webAccountQuery = `SELECT u.id, u.display_name AS displayName,
   t.last_name AS lastName, u.created_at AS createdAt
   FROM users u LEFT JOIN telegram_identities t ON t.user_id = u.id`;
 const adminGuard = `EXISTS (SELECT 1 FROM users a JOIN telegram_identities ai ON ai.user_id = a.id
-  WHERE ai.telegram_user_id = ? AND a.status = 'active' AND a.role = 'admin')`;
+  WHERE ai.telegram_user_id = ? AND a.status = 'active' AND a.role IN ('owner','admin'))`;
 export const webAdminGuard = `EXISTS (SELECT 1 FROM web_sessions session JOIN users a ON a.id = session.user_id
   WHERE session.token_hash = ? AND session.revoked_at IS NULL
-    AND session.expires_at > unixepoch('subsec') * 1000 AND a.status = 'active' AND a.role = 'admin'
+    AND session.expires_at > unixepoch('subsec') * 1000 AND a.status = 'active' AND a.role IN ('owner','admin')
     AND ((session.demo_mode=0 AND EXISTS(SELECT 1 FROM telegram_identities real_actor WHERE real_actor.user_id=a.id))
       OR (session.demo_mode=1 AND ${dedicatedDemoSql})))`;
 type Authority =
@@ -59,6 +59,8 @@ function authority(actor: Authority) {
       userScope: managementUserScope("u", demo),
       sfScope: managementSfScope("sales_force", demo),
       key: actor.sessionHash,
+      ownerGuard:
+        "EXISTS(SELECT 1 FROM web_sessions ws JOIN users own ON own.id=ws.user_id WHERE ws.token_hash=? AND own.role='owner' AND own.status='active')",
       guard,
       writeGuard: `${write} AND ${operationWriteGuard}`,
       writeBindings: [
@@ -78,6 +80,8 @@ function authority(actor: Authority) {
     userScope: managementUserScope("u", false),
     sfScope: managementSfScope("sales_force", false),
     key: actor.telegramUserId,
+    ownerGuard:
+      "EXISTS(SELECT 1 FROM telegram_identities ti JOIN users own ON own.id=ti.user_id WHERE ti.telegram_user_id=? AND own.role='owner' AND own.status='active')",
     guard: adminGuard,
     writeGuard: adminGuard,
     writeBindings: [actor.telegramUserId],
@@ -94,8 +98,10 @@ const state = `json_object('status', u.status, 'role', u.role, 'salesForceId', u
 // D1 batches are serialized transactions. No lifecycle decision relies on a stale
 // preflight read: the audit INSERT checks actor, target and claim in the transaction.
 // The following UPDATE is gated by this invocation's unique audit ID.
-export type BootstrapEnvironment = { ID_TELEGRAM_ADMIN_PERTAMA?: string };
-export class FirstAdminBootstrapError extends Error {}
+export type BootstrapEnvironment = { ID_TELEGRAM_OWNER_PERTAMA?: string };
+export class FirstOwnerBootstrapError extends Error {}
+// Retained symbol alias for existing internal consumers; no legacy env fallback.
+export const FirstAdminBootstrapError = FirstOwnerBootstrapError;
 
 export class IdentityOperations {
   private db: D1Database;
@@ -110,11 +116,11 @@ export class IdentityOperations {
   // expose this method as an HTTP/RPC operation accepting browser profile IDs.
   // This instance must hold the real DB, never a selected demo business DB.
   async bootstrapVerifiedTelegram(actor: BotActor): Promise<Account | null> {
-    const configured = this.bootstrapEnv.ID_TELEGRAM_ADMIN_PERTAMA;
+    const configured = this.bootstrapEnv.ID_TELEGRAM_OWNER_PERTAMA;
     if (!configured) return null;
     if (!telegramIdSchema.safeParse(configured).success)
       throw new FirstAdminBootstrapError(
-        "Invalid ID_TELEGRAM_ADMIN_PERTAMA configuration"
+        "Invalid ID_TELEGRAM_OWNER_PERTAMA configuration"
       );
     const parsed = botActorSchema.safeParse(actor);
     if (!parsed.success || parsed.data.telegramUserId !== configured)
@@ -125,19 +131,61 @@ export class IdentityOperations {
       .first<{ realm: string }>();
     if (metadata?.realm !== "real")
       throw new FirstAdminBootstrapError(
-        "First Admin bootstrap requires the real authentication database"
+        "First Owner bootstrap requires the real authentication database"
       );
+    // A durable Owner receipt closes initialization forever, even if its original
+    // account was later legitimately demoted by another Owner.
+    if (await this.db.prepare("SELECT 1 FROM first_owner_bootstrap").first())
+      return null;
+    const legacy = await this.db
+      .prepare(
+        "SELECT user_id,telegram_user_id FROM first_admin_bootstrap WHERE singleton=1"
+      )
+      .first<{ user_id: string; telegram_user_id: string }>();
+    if (legacy) {
+      if (legacy.telegram_user_id !== configured)
+        throw new FirstAdminBootstrapError(
+          "Unsafe original bootstrap evidence; audited recovery required"
+        );
+      const event = crypto.randomUUID();
+      const eligible = `u.id=? AND u.status='active' AND u.role='admin'
+        AND EXISTS(SELECT 1 FROM first_admin_bootstrap old JOIN telegram_identities t ON t.user_id=old.user_id WHERE old.user_id=u.id AND old.telegram_user_id=? AND t.telegram_user_id=old.telegram_user_id)
+        AND NOT EXISTS(SELECT 1 FROM first_owner_bootstrap)
+        AND NOT EXISTS(SELECT 1 FROM users o JOIN telegram_identities ot ON ot.user_id=o.id WHERE o.role='owner' AND o.status='active')`;
+      await this.db.batch([
+        this.db
+          .prepare(`INSERT INTO access_audit(id,actor_user_id,target_user_id,action,before_state,after_state)
+          SELECT ?,u.id,u.id,'setrole',${state},json_set(${state},'$.role','owner','$.bootstrapUpgrade',1) FROM users u WHERE ${eligible}`)
+          .bind(event, legacy.user_id, configured),
+        this.db
+          .prepare(
+            "UPDATE users SET role='owner',updated_at=unixepoch()*1000 WHERE id=(SELECT target_user_id FROM access_audit WHERE id=?)"
+          )
+          .bind(event),
+        this.db
+          .prepare(
+            "INSERT INTO first_owner_bootstrap(singleton,user_id,telegram_user_id,kind) SELECT 1,target_user_id,?,'upgrade' FROM access_audit WHERE id=?"
+          )
+          .bind(configured, event),
+      ]);
+      if (await this.db.prepare("SELECT 1 FROM first_owner_bootstrap").first())
+        return this.account(configured);
+      throw new FirstAdminBootstrapError(
+        "Unsafe original bootstrap evidence; audited recovery required"
+      );
+    }
     const id = crypto.randomUUID();
     const eventId = crypto.randomUUID();
     // Legacy demo Admins are not real Admins. Retain independently classified
     // ownership evidence until the separate database transfer is complete.
-    const noAdmin = `NOT EXISTS (SELECT 1 FROM users a WHERE a.role='admin'
+    const noAdmin = `NOT EXISTS (SELECT 1 FROM users a WHERE a.role IN ('owner','admin')
       AND (EXISTS (SELECT 1 FROM telegram_identities t WHERE t.user_id=a.id)
         OR NOT EXISTS (SELECT 1 FROM demo_owned_user_ids d WHERE d.user_id=a.id)))`;
     await this.db.batch([
       this.db
         .prepare(`INSERT INTO users(id, status, role)
-        SELECT ?, 'active', 'admin' WHERE ${noAdmin}
+        SELECT ?, 'active', 'owner' WHERE ${noAdmin}
+        AND NOT EXISTS (SELECT 1 FROM first_owner_bootstrap)
         AND NOT EXISTS (SELECT 1 FROM first_admin_bootstrap)
         AND NOT EXISTS (SELECT 1 FROM telegram_identities WHERE telegram_user_id=?)`)
         .bind(id, configured),
@@ -153,26 +201,26 @@ export class IdentityOperations {
           id
         ),
       this.db
-        .prepare(`INSERT INTO first_admin_bootstrap(singleton, user_id, telegram_user_id)
-        SELECT 1, id, ? FROM users WHERE id=?`)
+        .prepare(`INSERT INTO first_owner_bootstrap(singleton, user_id, telegram_user_id,kind)
+        SELECT 1, id, ?, 'fresh' FROM users WHERE id=?`)
         .bind(configured, id),
       this.db
         .prepare(`INSERT INTO access_audit
         (id, actor_user_id, target_user_id, action, before_state, after_state)
         SELECT ?, id, id, 'register', 'null',
-          json_object('status','active','role','admin','salesForceId',NULL,'bootstrap',1)
+          json_object('status','active','role','owner','salesForceId',NULL,'bootstrap',1)
         FROM users WHERE id=?`)
         .bind(eventId, id),
     ]);
     const account = await this.account(configured);
-    if (account?.status === "active" && account.role === "admin")
+    if (account?.status === "active" && account.role === "owner")
       return account;
     if (
       account ||
-      (await this.db.prepare("SELECT 1 FROM first_admin_bootstrap").first())
+      (await this.db.prepare("SELECT 1 FROM first_owner_bootstrap").first())
     )
       throw new FirstAdminBootstrapError(
-        "First Admin bootstrap conflict: inspect existing identity and initialization receipt; use audited operator recovery, not automatic promotion"
+        "First Owner bootstrap conflict: inspect existing identity and initialization receipt; use audited operator recovery, not automatic promotion"
       );
     // An existing real Admin means initialization is closed. Normal login or
     // pending registration applies; never silently create another Admin.
@@ -377,9 +425,14 @@ export class IdentityOperations {
     const expectedStatus = action === "enable" ? "disabled" : "active";
     const reducesAdmin =
       action === "disable" || (action === "setrole" && role !== "admin");
+    const reducesOwner =
+      action === "disable" || (action === "setrole" && role !== "owner");
+    const ownerCount = `(SELECT count(*) FROM users owner WHERE owner.role='owner' AND owner.status='active' AND (${dedicatedDemoSql} OR EXISTS(SELECT 1 FROM telegram_identities WHERE user_id=owner.id)))`;
     const eventId = auth.eventId;
     const [permission, audit, , , rows, admins] = await this.db.batch([
-      this.db.prepare("SELECT 1 WHERE " + auth.guard).bind(auth.key),
+      this.db
+        .prepare(`SELECT ${auth.ownerGuard} AS isOwner WHERE ${auth.guard}`)
+        .bind(auth.key, auth.key),
       this.db
         .prepare(`WITH desired AS (SELECT ? AS action, ? AS role, ? AS sf),
         candidates AS (
@@ -391,9 +444,9 @@ export class IdentityOperations {
           WHERE ${auth.target} = ? AND ${auth.userScope}
             AND ${auth.writeGuard}
             AND u.status = ?
-            AND (? = 0 OR u.role <> 'admin')
-            AND (? = 0 OR u.role <> 'admin' OR
-              (SELECT count(*) FROM users WHERE status = 'active' AND role = 'admin') > 1)
+            AND (? = 0 OR u.role <> 'admin' OR ${auth.ownerGuard})
+            AND ((u.role IS NOT 'owner' AND d.role IS NOT 'owner') OR ${auth.ownerGuard})
+            AND (? = 0 OR u.role <> 'owner' OR ${ownerCount}>1)
             AND (d.sf IS NULL OR (EXISTS (SELECT 1 FROM sales_force WHERE id = d.sf AND ${auth.sfScope})
               AND (u.sales_force_id IS NULL OR u.sales_force_id = d.sf)
               AND NOT EXISTS (SELECT 1 FROM users other WHERE other.sales_force_id = d.sf AND other.id <> u.id)))
@@ -411,7 +464,9 @@ export class IdentityOperations {
           ...auth.writeBindings,
           expectedStatus,
           reducesAdmin ? 1 : 0,
-          reducesAdmin ? 1 : 0,
+          auth.key,
+          auth.key,
+          reducesOwner ? 1 : 0,
           eventId,
           auth.key
         ),
@@ -431,12 +486,11 @@ export class IdentityOperations {
       this.db
         .prepare(
           auth.query +
-            ` WHERE ${auth.target} = ? AND ${auth.userScope} AND ` +
-            auth.guard
+            ` WHERE ${auth.target} = ? AND ${auth.userScope} AND (${auth.guard} OR EXISTS(SELECT 1 FROM access_audit WHERE id=?))`
         )
-        .bind(target, auth.key),
+        .bind(target, auth.key, eventId),
       this.db.prepare(
-        `SELECT count(*) AS n FROM users u WHERE status = 'active' AND role = 'admin' AND ${auth.userScope}`
+        `SELECT count(*) AS n,${ownerCount} AS owners FROM users u WHERE status = 'active' AND role = 'admin' AND ${auth.userScope}`
       ),
       ...("sessionHash" in actor && actor.sandbox?.demo
         ? [
@@ -455,7 +509,18 @@ export class IdentityOperations {
     // SAFETY: accountQuery selects exactly Account's aliases; D1 does not infer SQL shapes.
     const account = rows.results[0] as unknown as Account | undefined;
     if (!account) return { ok: false, code: "not_found" };
+    const isOwner =
+      (permission.results[0] as { isOwner: number }).isOwner === 1;
+    if (!isOwner && (account.role === "owner" || role === "owner"))
+      return { ok: false, code: "forbidden" };
     if (audit.meta.changes) return { ok: true, data: account };
+    if (
+      account.role === "owner" &&
+      reducesOwner &&
+      account.status === "active" &&
+      (admins?.results[0] as { owners: number })?.owners <= 1
+    )
+      return { ok: false, code: "last_owner" };
     // Idempotent repeats do not append a second audit event.
     const desiredStatus = action === "disable" ? "disabled" : "active";
     if (
@@ -468,7 +533,8 @@ export class IdentityOperations {
     if (
       account.status === "active" &&
       account.role === "admin" &&
-      reducesAdmin
+      reducesAdmin &&
+      !isOwner
     ) {
       // Blanket Admin protection is stronger than the last-Admin invariant.
       return {
@@ -515,6 +581,7 @@ export class IdentityOperations {
         WHERE ${auth.target} = ? AND ${auth.userScope} AND u.status = 'pending'
           AND u.role IS NULL AND u.sales_force_id IS NULL
           AND ${auth.writeGuard}
+          AND (? IS NOT 'owner' OR ${auth.ownerGuard})
           AND (? IS NULL OR (EXISTS (SELECT 1 FROM sales_force WHERE id = ? AND ${auth.sfScope})
             AND NOT EXISTS (SELECT 1 FROM users WHERE sales_force_id = ?)))`)
         .bind(
@@ -526,6 +593,8 @@ export class IdentityOperations {
           salesForceId,
           target,
           ...auth.writeBindings,
+          role,
+          auth.key,
           salesForceId,
           salesForceId,
           salesForceId
@@ -560,6 +629,14 @@ export class IdentityOperations {
       .bind(auth.key)
       .first();
     if (!permitted) return { ok: false, code: "forbidden" };
+    if (
+      role === "owner" &&
+      !(await this.db
+        .prepare(`SELECT 1 WHERE ${auth.ownerGuard}`)
+        .bind(auth.key)
+        .first())
+    )
+      return { ok: false, code: "forbidden" };
     const account = await this.db
       .prepare(
         auth.query +

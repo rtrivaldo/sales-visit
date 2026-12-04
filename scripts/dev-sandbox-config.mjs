@@ -24,7 +24,7 @@ export function validateDevSandbox(api, bot, web, production) {
     api.vars.DEMO_AUTH_ENABLED !== "true" ||
     !["true", "false"].includes(api.vars.DEMO_WRITE_ENABLED) ||
     api.d1_databases?.length !== 2 ||
-    api.vars.ID_TELEGRAM_ADMIN_PERTAMA !== "871331604" ||
+    api.vars.ID_TELEGRAM_OWNER_PERTAMA !== "871331604" ||
     api.vars.TELEGRAM_CLIENT_ID !== "9096219015" ||
     api.vars.WEB_ORIGINS !==
       "http://localhost:8787,https://sales-visit-dev.rtrivaldo05.workers.dev" ||

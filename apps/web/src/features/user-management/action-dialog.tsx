@@ -1,4 +1,7 @@
-import type { WebUserAccount as Account } from "@sales-visit/contracts";
+import {
+  assignableRoles,
+  type WebUserAccount as Account,
+} from "@sales-visit/contracts";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -56,7 +59,6 @@ const consequences: Record<Action, string> = {
   reject:
     "Penolakan bersifat final. Akun tidak dapat diaktifkan atau mendaftar ulang melalui alur saat ini.",
 };
-const roles = ["admin", "supervisor", "sales_force"] as const;
 
 export function AccountAction({
   row,
@@ -68,7 +70,9 @@ export function AccountAction({
   onMessage: (message: string) => void;
 }) {
   const router = useRouter();
-  const demo = !!useAccount()?.demo;
+  const actor = useAccount();
+  const roles = assignableRoles(actor?.role);
+  const demo = !!actor?.demo;
   const fieldId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -181,7 +185,12 @@ export function AccountAction({
           message =
             failure instanceof SessionExpiredError
               ? failure.message
-              : `Permintaan berakhir dengan HTTP ${failure.status}, tanpa respons sukses. Periksa data akun sebelum melakukan tindakan lagi.`;
+              : failure.details &&
+                  typeof failure.details === "object" &&
+                  "error" in failure.details &&
+                  failure.details.error === "last_owner"
+                ? "Owner aktif terakhir tidak dapat dinonaktifkan atau diturunkan perannya."
+                : `Permintaan berakhir dengan HTTP ${failure.status}, tanpa respons sukses. Periksa data akun sebelum melakukan tindakan lagi.`;
           setError(message);
         } catch {
           setError(

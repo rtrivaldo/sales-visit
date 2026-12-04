@@ -95,7 +95,7 @@ test("seed -> refresh -> successful dry-run -> same date -> following date prese
   });
   assert.equal(preview.status, "up_to_date");
   assert.equal(preview.sql, "");
-  assert.equal(preview.provenance.verified, 829);
+  assert.equal(preview.provenance.verified, 830);
   assert.ok(lines.some((s) => s.includes("All demo fixtures are up to date")));
   const persisted = snapshot();
   for (const r of persisted.demo_fixture_state) {
@@ -165,7 +165,7 @@ test("audited supervisor edit is one direct conflict, not 827; frozen shared anc
     "updated_at",
   ]);
   assert.equal(plan.status, "partially_blocked");
-  assert.equal(plan.actions.length, 821);
+  assert.equal(plan.actions.length, 822);
   assert.equal(plan.conflicts.length, 8);
   assert.ok(
     plan.conflicts.some(
@@ -195,7 +195,7 @@ test("audited supervisor edit is one direct conflict, not 827; frozen shared anc
   assert.equal(verify.sql, "");
   assert.equal(verify.pendingChanges, 0);
   assert.equal(verify.receiptChanges, 0);
-  assert.equal(verify.actions.length, 821);
+  assert.equal(verify.actions.length, 822);
   assert.equal(verify.conflicts.length, 8);
 
   assert.ok(
@@ -287,7 +287,7 @@ test("zero SQL with conflicts is blocked, never up-to-date or a success", async 
   assert.equal(p.sql, "");
   assert.equal(p.status, "completely_blocked");
   assert.equal(p.actions.length, 0);
-  assert.equal(p.conflicts.length, 829);
+  assert.equal(p.conflicts.length, 830);
   assert.ok(lines.some((s) => s.includes("even if SQL is zero")));
   assert.ok(
     !lines.some(

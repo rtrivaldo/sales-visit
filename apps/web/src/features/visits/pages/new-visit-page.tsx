@@ -1,5 +1,6 @@
 import {
   createVisitSchema,
+  parseQuantity,
   parseVisitAnswer,
   visitQuestions,
   type CreateVisit,
@@ -21,9 +22,11 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { api, useAccount, ApiError } from "@/features/auth/session";
+import { VisitStockFields } from "@/features/stock-reports/components/visit-stock-fields";
 
 import { EntrySelect } from "../components/entry-select";
 import { RupiahInput } from "../components/rupiah-input";
+import type { StockRow } from "../lib/visit-entry";
 import { loadVisitOutletOptions } from "../lib/visit-outlet-options";
 const sections = [
   "Saldo Digipos",
@@ -52,6 +55,8 @@ export function NewVisitPage() {
   const [values, setValues] = useState<Record<string, string>>({}),
     [errors, setErrors] = useState<Record<string, string>>({}),
     [error, setError] = useState("");
+  const [includeStock, setIncludeStock] = useState(false),
+    [stockRows, setStockRows] = useState<StockRow[]>([]);
   const [allowed, setAllowed] = useState<boolean | null>(null),
     [pending, setPending] = useState(false);
   const sending = useRef(false),
@@ -165,6 +170,25 @@ export function NewVisitPage() {
     for (const [field] of visitQuestions)
       data[field] = parseVisitAnswer(field, values[field] ?? "");
     const nextErrors: Record<string, string> = {};
+    if (includeStock) {
+      data.stockReport = {
+        reportedAt: new Date().toISOString(),
+        items: stockRows.map((r) => ({
+          productId: r.productId,
+          quantity: parseQuantity(r.quantity),
+        })),
+      };
+      if (!stockRows.length) nextErrors.rows = "Tambahkan minimal satu produk.";
+      const seen = new Set<string>();
+      for (const row of stockRows) {
+        if (!row.productId || seen.has(row.productId))
+          nextErrors[`${row.id}.product`] = "Pilih produk yang berbeda.";
+        seen.add(row.productId);
+        if (parseQuantity(row.quantity) === undefined)
+          nextErrors[`${row.id}.quantity`] =
+            "Isi bilangan bulat nol atau lebih.";
+      }
+    }
     const parsed = createVisitSchema.safeParse(data);
     if (!parsed.success)
       for (const issue of parsed.error.issues)
@@ -345,6 +369,13 @@ export function NewVisitPage() {
                 </FieldGroup>
               </FieldSet>
             ))}
+            <VisitStockFields
+              enabled={includeStock}
+              rows={stockRows}
+              errors={errors}
+              onToggle={() => setIncludeStock((value) => !value)}
+              onChange={setStockRows}
+            />
           </fieldset>
           <Button
             type="submit"

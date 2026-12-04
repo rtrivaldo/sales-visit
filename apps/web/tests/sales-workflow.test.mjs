@@ -115,7 +115,7 @@ async function component(path, name) {
               loader: "jsx",
               contents:
                 fixture === "session"
-                  ? `export const useAccount=()=>({role:globalThis.salesWorkflow.role??'sales_force',demo:globalThis.salesWorkflow.demo,name:'Budi',salesForceId:'SF001'}); export const currentAccount=useAccount; export class SessionExpiredError extends Error {} export const roleLabel=(r)=>({admin:'Admin',supervisor:'Supervisor',sales_force:'Sales Force'}[r]); export const api=(...a)=>globalThis.salesWorkflow.api(...a); export const ApiError = globalThis.salesWorkflow.ApiError ??= class extends Error {constructor(status,details){super('API error');this.status=status;this.details=details}};`
+                  ? `export const accountCacheKey=()=> 'fixture-scope'; export const useAccount=()=>({role:globalThis.salesWorkflow.role??'sales_force',demo:globalThis.salesWorkflow.demo,name:'Budi',salesForceId:'SF001'}); export const currentAccount=useAccount; export class SessionExpiredError extends Error {} export const roleLabel=(r)=>({owner:'Owner',admin:'Admin',supervisor:'Supervisor',sales_force:'Sales Force'}[r]); export const api=(...a)=>globalThis.salesWorkflow.api(...a); export const ApiError = globalThis.salesWorkflow.ApiError ??= class extends Error {constructor(status,details){super('API error');this.status=status;this.details=details}};`
                   : fixture === "router"
                     ? `import {createElement} from 'react'; export const useSearch=(o)=>o?.select?o.select(globalThis.salesWorkflow.search):globalThis.salesWorkflow.search; export const useLoaderData=()=>globalThis.salesWorkflow.data; export const useNavigate=()=>async(v)=>{globalThis.salesWorkflow.navigate.push(v)}; export const useRouter=()=>({invalidate:async()=>{globalThis.salesWorkflow.invalidations++}}); export const useRouterState=(o)=>o.select({location:globalThis.salesWorkflow.location}); export const Link=({to,search,params,children,...p})=>createElement('a',{...p,href:to.replace('$visitId',params?.visitId??'')+'?'+new URLSearchParams(search)},children);`
                     : `export function EntrySelect({id,label,value,onChange,options,error}) {return <label>{label}<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">Pilih</option>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>{error&&<span role="alert">{error}</span>}</label>}`,
@@ -133,6 +133,10 @@ async function component(path, name) {
   );
   return module.exports[name];
 }
+const ReportHistory = await component(
+  "../src/features/stock-reports/components/report-history.tsx",
+  "ReportHistory"
+);
 const navigationFor = await component(
   "../src/app/components/navigation.ts",
   "navigationFor"
@@ -156,10 +160,6 @@ const DashboardBreadcrumbs = await component(
 const NewVisitPage = await component(
   "../src/features/visits/pages/new-visit-page.tsx",
   "NewVisitPage"
-);
-const StockEntryPage = await component(
-  "../src/features/stock-reports/pages/stock-entry-page.tsx",
-  "StockEntryPage"
 );
 const SchedulesPage = await component(
   "../src/features/visits/pages/schedules-page.tsx",
@@ -217,7 +217,7 @@ async function mount(Component, props = {}) {
   };
 }
 test("central breadcrumb labels cover every dashboard route and enforce role-specific destinations", () => {
-  const rows = ["admin", "supervisor", "sales_force"].flatMap((role) =>
+  const rows = ["owner", "admin", "supervisor", "sales_force"].flatMap((role) =>
     navigationFor(role).map((item) => [
       item.to,
       role,
@@ -228,21 +228,15 @@ test("central breadcrumb labels cover every dashboard route and enforce role-spe
   );
   rows.push(
     ["/visits/private-uuid", "sales_force", "Monitoring", "Detail Kunjungan"],
-    ["/outlets/private-uuid/", "supervisor", "Data/Referensi", "Detail Outlet"],
-    [
-      "/stock-reports/private-uuid",
-      "admin",
-      "Monitoring",
-      "Detail Laporan Stok",
-    ]
+    ["/outlets/private-uuid/", "supervisor", "Data/Referensi", "Detail Outlet"]
   );
   assert.equal(
     dashboardBreadcrumb("/visits", "admin").parent.title,
     "Monitoring"
   );
   assert.equal(
-    dashboardBreadcrumb("/directory", "admin", "stock-reports").parent.title,
-    "Monitoring"
+    dashboardBreadcrumb("/directory", "admin", "stock-reports"),
+    null
   );
   assert.equal(
     dashboardBreadcrumb("/outlets", "sales_force").parent.title,
@@ -257,14 +251,8 @@ test("central breadcrumb labels cover every dashboard route and enforce role-spe
     if (page.list)
       assert.ok(dashboardBreadcrumb(page.list.to, role, page.list.kind));
   }
-  for (const role of ["admin", "supervisor", "sales_force"]) {
-    for (const path of [
-      "/visits",
-      "/visits/uuid",
-      "/outlets",
-      "/outlets/uuid",
-      "/stock-reports/uuid",
-    ])
+  for (const role of ["owner", "admin", "supervisor", "sales_force"]) {
+    for (const path of ["/visits", "/visits/uuid", "/outlets", "/outlets/uuid"])
       assert.ok(dashboardBreadcrumb(path, role));
   }
   for (const role of ["sales_force", "supervisor"]) {
@@ -315,13 +303,11 @@ test("breadcrumb UI follows navigation, preserves visit filters and links stock 
     search: {},
   };
   await view.rerender();
-  assert.match(
-    view.container.textContent,
-    /MonitoringDaftar Laporan StokDetail Laporan Stok/
-  );
+  assert.equal(view.container.textContent, "");
   assert.equal(
-    view.container.querySelector("a").getAttribute("href"),
-    "/directory?kind=stock-reports"
+    view.container.querySelector("a"),
+    null,
+    "legacy stock routes redirect before rendering a standalone breadcrumb"
   );
   state.location = { pathname: "/workspace", search: {} };
   await view.rerender();
@@ -614,7 +600,7 @@ test("required labels use a semantic destructive asterisk; optional selects and 
   assert.match(
     readFileSync(
       new URL(
-        "../src/features/stock-reports/pages/stock-entry-page.tsx",
+        "../src/features/visits/pages/new-visit-page.tsx",
         import.meta.url
       ),
       "utf8"
@@ -637,18 +623,25 @@ test("demo form previews without POST or a false success", async () => {
   assert.equal(state.navigate.length, 0);
   await view.dispose();
 });
-test("Stock Report creation keeps its linked Visit optional and invalidates dashboard/history data automatically", async () => {
+test("optional Stock Report uses one Visit submission, rejects empty items and derives the link without duplicate outlet/account selectors", async () => {
   state.allowed = true;
+  state.role = "sales_force";
+  state.search = { outlet: "outlet-a" };
+  state.posts = [];
   state.stockPosts = [];
-  const before = state.invalidations;
-  const view = await mount(StockEntryPage);
+  state.save = async () => ({ id: "combined" });
+  const before = state.invalidations,
+    view = await mount(NewVisitPage);
   await tick(300);
-  assert.equal(view.container.querySelector("#stock-visit").required, false);
-  const linkedVisitLabel = view.container.querySelector(
-    'label[for="stock-visit"]'
-  );
-  assert.doesNotMatch(linkedVisitLabel.textContent, /\*/);
-  await input(view.container.querySelector("#stock-outlet"), "outlet-a");
+  await fill(view);
+  assert.equal(view.container.querySelector("#stock-visit"), null);
+  assert.equal(view.container.querySelector("#stock-outlet"), null);
+  assert.equal(view.container.querySelector('input[id^="quantity-"]'), null);
+  await act(async () => view.container.querySelector("#include-stock").click());
+  await tick(1);
+  await submit(view);
+  assert.equal(state.posts.length, 0);
+  assert.match(view.container.textContent, /Tambahkan minimal satu produk/);
   await act(async () =>
     [...view.container.querySelectorAll("button")]
       .find((b) => /Tambah produk/.test(b.textContent))
@@ -660,10 +653,17 @@ test("Stock Report creation keeps its linked Visit optional and invalidates dash
   );
   await input(view.container.querySelector('input[id^="quantity-"]'), "0");
   await submit(view);
-  assert.equal(state.stockPosts.length, 1);
-  assert.equal(JSON.parse(state.stockPosts[0].body).visitId, undefined);
+  assert.equal(state.posts.length, 1);
+  assert.equal(state.stockPosts.length, 0);
+  const data = JSON.parse(state.posts[0].body);
+  assert.deepEqual(data.stockReport.items, [
+    { productId: "product", quantity: 0 },
+  ]);
+  assert.equal(data.stockReport.visitId, undefined);
+  assert.equal(data.stockReport.outletId, undefined);
+  assert.equal(data.stockReport.reporterSalesForceId, undefined);
   assert.equal(state.invalidations, before + 1);
-  assert.match(view.container.textContent, /Laporan stok berhasil disimpan/);
+  assert.equal(state.navigate.at(-1).params.visitId, "combined");
   await view.dispose();
 });
 
@@ -831,7 +831,12 @@ test("user management actions share a horizontal capability-aware row and direct
   state.search = { kind: "stock-reports", q: "", offset: 0 };
   state.data = { references: null, records: { items: [], total: 0 } };
   await directory.rerender();
-  assert.match(directory.container.textContent, /Buat Laporan Stok/);
+  assert.doesNotMatch(directory.container.textContent, /Buat Laporan Stok/);
+  assert.ok(
+    navigationFor("sales_force").every(
+      (i) => i.to !== "/stock-reports/new" && i.kind !== "stock-reports"
+    )
+  );
   assert.equal(
     directory.container.querySelector('nav[aria-label="Jenis data"]'),
     null
@@ -954,4 +959,95 @@ test("Rupiah input formats zero and grouped amounts but does not repair malforme
   await input(control, "abc100");
   assert.equal(value, "abc100");
   await view.dispose();
+});
+
+const managementUserFixture = (role) => ({
+  id: role,
+  displayName: `Protected ${role}`,
+  telegramUserId: role === "owner" ? "1" : "2",
+  status: "active",
+  role,
+  salesForceId: null,
+  salesForceName: null,
+  createdAt: 1,
+});
+test("Owner sees protected administrative management; Admin cannot control an Owner", async () => {
+  state.role = "owner";
+  state.demo = undefined;
+  state.search = { q: "", after: "", pendingAfter: "", status: "" };
+  state.data = {
+    pending: { items: [], next: null },
+    users: {
+      items: [managementUserFixture("owner"), managementUserFixture("admin")],
+      next: null,
+    },
+  };
+  const view = await mount(UserManagementPage);
+  const row = (role) =>
+    [...view.container.querySelectorAll("tbody tr")].find((r) =>
+      r.textContent.includes(`Protected ${role}`)
+    );
+  assert.equal(row("admin").querySelectorAll("button").length, 2);
+  assert.equal(row("owner").querySelectorAll("button").length, 2);
+  assert.match(row("owner").textContent, /Owner/);
+  assert.deepEqual(navigationFor("owner"), navigationFor("admin"));
+  state.role = "admin";
+  await view.rerender();
+  assert.equal(row("owner").querySelectorAll("button").length, 0);
+  assert.equal(row("admin").querySelectorAll("button").length, 0);
+  await view.dispose();
+  state.role = "sales_force";
+});
+
+const historyReportFixture = (n) => ({
+  id: `report-${n}`,
+  outletId: "outlet-a",
+  reporterSalesForceId: "SF001",
+  visitId: "visit-a",
+  reportedAt: "2026-11-01T00:00:00Z",
+  submissionChannel: "web",
+  items: [
+    { productId: "p", quantity: n, product: { id: "p", name: "Produk" } },
+  ],
+});
+test("visit stock section reaches every linked report with complete quantities and no unrelated query", async () => {
+  const old = state.api,
+    calls = [];
+  state.api = async (path) => {
+    calls.push(path);
+    return {
+      items: Array.from({ length: 5 }, (_, n) => historyReportFixture(n + 100)),
+      total: 105,
+    };
+  };
+  try {
+    const view = await mount(ReportHistory, {
+      visitId: "visit-a",
+      initial: Array.from({ length: 100 }, (_, n) => historyReportFixture(n)),
+    });
+    assert.equal(
+      view.container.querySelectorAll('[data-slot="card"]').length,
+      100
+    );
+    await act(async () =>
+      [...view.container.querySelectorAll("button")]
+        .find((b) => /Muat laporan berikutnya/.test(b.textContent))
+        .click()
+    );
+    assert.equal(
+      view.container.querySelectorAll('[data-slot="card"]').length,
+      105
+    );
+    assert.match(view.container.textContent, /report-104/);
+    assert.match(view.container.textContent, /104/);
+    assert.equal(view.container.querySelector("button"), null);
+    assert.equal(calls.length, 1);
+    const query = new URL(calls[0], "http://localhost").searchParams;
+    assert.equal(query.get("visitId"), "visit-a");
+    assert.equal(query.get("offset"), "100");
+    assert.equal(query.has("outletId"), false);
+    await view.dispose();
+  } finally {
+    state.api = old;
+  }
 });

@@ -15,6 +15,7 @@ import {
 import { getPlatformProxy } from "wrangler";
 
 import { visitReport } from "../../../packages/contracts/tests/visit-fixture.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import app, { createApp } from "../src/index.ts";
 
 const seed = readFileSync(
@@ -24,9 +25,7 @@ const seed = readFileSync(
 
 async function executeSql(db, sql) {
   // These checked-in SQL files have no semicolons inside string literals.
-  const statements = sql
-    .replace(/^\s*--.*$/gm, "")
-    .split(";")
+  const statements = sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
     .map((statement) => statement.trim())
     .filter(Boolean);
   await db.batch(statements.map((statement) => db.prepare(statement)));

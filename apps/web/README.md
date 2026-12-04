@@ -3,9 +3,13 @@
 React + Vite dashboard with TanStack Router and shadcn/ui. Provides authenticated,
 role-based monitoring and administration. Real active Sales Force accounts can
 use a complete Sales workspace, schedules, a single-submit Visit form, visit history,
-standalone or linked Stock Reports, stock history/details and Outlet information.
-Demo accounts can explore and validate forms without persisting changes.
-See [Sales workspace and safe demo refresh](../../docs/sales-workspace.md).
+optional Stock Reports inside Visit entry, linked/historical stock details and
+Outlet information. Standalone stock pages redirect into Visits. Authorized writable
+demo sessions persist only in DEMO_DB; read-only mode denies business writes.
+Owner inherits Admin capabilities with protected-account and last-Owner policies.
+All text searches use the shared 300ms debounce.
+See [Owner/reporting](../../docs/owner-reporting.md) and
+[Sales workspace and safe demo refresh](../../docs/sales-workspace.md).
 
 ## Local development
 
@@ -26,16 +30,17 @@ restart Vite after env changes. `VITE_*` values are public, never secrets.
 ### Demo Login (no Telegram needed)
 
 Use `APP_ENV=local` and `DEMO_AUTH_ENABLED=true` in the API local vars, run
-`pnpm db:migrate:local` then `pnpm db:seed:demo:local`, and start API + Web.
-Choose one of the 20 accounts grouped by role under **Demo Login** at `/login`.
+`pnpm db:migrate:local`, `pnpm db:migrate:demo:local`, then
+`pnpm db:seed:demo:local`, and start API + Web.
+Choose one of the 21 accounts (including **Pemilik Demo**, Owner) grouped by role under **Demo Login** at `/login`.
 No Telegram SDK, BotFather setup, Bot secret, or Bot process is needed.
-Admin can add more through **Pengguna & Akses → Tambah Akun Demo**.
+Owner/Admin can add authorized sandbox roles through **Pengguna & Akses → Tambah Akun Demo**.
 See [staging Access and verification](../../docs/demo-environment.md).
 
 ### Telegram login
 
-The preserved Telegram flow is prepared only when selected (prepare, then click
-again to open the popup within a user gesture). Telegram Login requires:
+The Telegram flow prepares automatically; its popup opens only on an explicit
+user click. Telegram Login requires:
 
 - A separate test bot configured for Telegram OIDC, with its BotFather Client ID
   set as `TELEGRAM_CLIENT_ID` in `apps/api/.dev.vars`.

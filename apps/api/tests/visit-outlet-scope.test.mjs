@@ -6,6 +6,7 @@ import { visitQuestions } from "@sales-visit/contracts";
 import { build } from "esbuild";
 
 import { visitReport } from "../../../packages/contracts/tests/visit-fixture.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
 import { dualD1 } from "./helpers/dual-d1.mjs";
@@ -36,9 +37,7 @@ async function setup(t, demo) {
   const db = demo ? demoDB : real;
   const execute = (sql) =>
     db.batch(
-      sql
-        .replace(/^\s*--.*$/gm, "")
-        .split(";")
+      sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -284,6 +283,8 @@ for (const demo of [false, true]) {
       result = await wizard({ action: "answer", value });
       assert.equal(result.data.notice, undefined, key);
     }
+    assert.equal(result.data.draft.step, "stockChoice");
+    result = await wizard({ action: "answer", value: "Lewati" });
     assert.equal(result.data.draft.step, "review");
     await f.db
       .prepare(
@@ -344,6 +345,8 @@ for (const demo of [false, true]) {
             : String(visitReport[key]);
         result = await wizard({ action: "answer", value });
       }
+      assert.equal(result.data.draft.step, "stockChoice");
+      result = await wizard({ action: "answer", value: "Lewati" });
       await f.db
         .prepare(
           "DELETE FROM visit_schedules WHERE sales_force_id='mine' AND outlet_id='00001'"

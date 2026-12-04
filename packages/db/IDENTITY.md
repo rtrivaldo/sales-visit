@@ -5,13 +5,14 @@ operations through the internal API Service Binding, plus verified Telegram OIDC
 Web login and session-protected business operations. Recovery and Sales Force
 identity reassignment still require a separate reviewed policy.
 
-For the active deployment's verified first-Admin initialization and current
-limitations, see the [delivery report](../../docs/first-admin-and-login-delivery.md).
+For current verified first-Owner initialization, original Admin upgrade and
+operator recovery, see [the current runbook](../../docs/owner-reporting.md).
 Real authentication/bootstrap uses `sales-visit-dev` exclusively; it is
 production-critical, not a disposable sandbox. Demo business/session records use
 independent `sales-visit-demo`; see the [database runbook](../../docs/demo-database.md).
 Migration 0021 adds the database marker, routing tombstones and maintenance
-archive. Demo initialization is explicitly rejected by first-Admin bootstrap. The reserved future `sales-visit` database is outside this
+archive. Migration 0022 adds Owner constraints/guards and a separate initialization receipt.
+Real first-Owner initialization is explicitly rejected in DEMO_DB. The reserved future `sales-visit` database is outside this
 change. No independent-bot import, remote migration or live cutover is performed.
 
 ## Stored invariants
@@ -20,7 +21,7 @@ change. No independent-bot import, remote migration or live cutover is performed
   in lowercase hex when omitted. Trusted callers may also supply generated
   opaque IDs (e.g. UUIDs). Never use Telegram IDs as User keys.
 - Status defaults to `pending`; CHECK permits only `pending`, `active`,
-  `rejected`, `disabled`. Nullable role CHECK permits only `admin`, `supervisor`,
+  `rejected`, `disabled`. Nullable role CHECK permits only `owner`, `admin`, `supervisor`,
   `sales_force`. Both active **and disabled** require a role: disabling retains
   the assigned role, and reactivation can restore access without guessing one.
 - Pending/rejected may have no role. The schema does not require their role to
@@ -54,21 +55,22 @@ change. No independent-bot import, remote migration or live cutover is performed
 The database supports pending → active(role), pending → rejected, active →
 disabled (retain role), disabled → active, and rejected → pending. The latter
 is **not approved reapplication policy**. CHECKs validate stored states, not
-actor authorization, prior-state transitions, role-change history or last-Admin
-protection. These are enforced by API lifecycle operations, not by CHECKs.
-No RBAC hierarchy is implied. Active SF submission requires a verified current
+actor authorization or prior-state transitions. Shared API capabilities and
+transaction-time lifecycle predicates enforce Owner > Admin administrative
+permissions; last-active-Owner update/delete triggers add database defense. Active SF submission requires a verified current
 SF association at the API boundary; storage alone does not grant access.
 
-## Verified first-Admin initialization (active deployment)
+## Verified first-Owner initialization (active deployment)
 
-The active deployment now uses `ID_TELEGRAM_ADMIN_PERTAMA=871331604` through
-`IdentityOperations`, after verified Web proof + one-use challenge consumption
-or trusted Bot sender authentication. Migration `0020_first_admin_bootstrap.sql`
-adds the singleton receipt. User, identity, receipt and audit commit atomically;
-existing identities are never silently promoted. Web-first and Bot-first login
-resolve the same account. No real Admin may already exist, and initialization
-cannot be repeated after a role/status change. See the
-[current behavior, conflicts, tests and rollback](../../docs/first-admin-and-login-delivery.md).
+Use `ID_TELEGRAM_OWNER_PERTAMA=871331604` through verified OIDC plus a consumed
+challenge or the trusted Bot sender boundary. Fresh initialization atomically
+creates an Owner, verified identity, audit and `first_owner_bootstrap`. Existing
+first Admin upgrade additionally requires the original immutable
+`first_admin_bootstrap` receipt, matching real identity and active Admin. It
+preserves User ID, associations, original receipt and history, adding a promotion
+audit and new Owner receipt. Receipt closure prevents future env-ID changes or
+logins from promoting another account. Missing/inconsistent/disabled evidence
+fails closed. See [verification and audited recovery](../../docs/owner-reporting.md).
 
 Do not use the legacy SQL below for the active deployment. It remains historical
 compatibility documentation and a regression fixture, not a competing setup or

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
 import { dualD1 } from "./helpers/dual-d1.mjs";
@@ -24,8 +25,7 @@ const { botService } = await import(
 );
 const execute = (db, sql) =>
   db.batch(
-    sql
-      .split(";")
+    sqlStatements(sql)
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => db.prepare(s))
@@ -74,8 +74,8 @@ async function setup(t) {
 test("Web and Telegram share demo accounts, schedules, outlets and live team scopes in the dedicated database", async (t) => {
   const f = await setup(t),
     choices = await (await f.request("/auth/demo/accounts")).json();
-  assert.equal(choices.items.length, 20);
-  assert.equal((await f.bot.demoAccounts(f.actor)).items.length, 20);
+  assert.equal(choices.items.length, 21);
+  assert.equal((await f.bot.demoAccounts(f.actor)).items.length, 21);
   for (const id of ["demo-admin-01", "demo-supervisor-01", "demo-sf-01"]) {
     const token = await f.login(id);
     assert.ok((await f.bot.demoLogin(f.actor, id)).ok);

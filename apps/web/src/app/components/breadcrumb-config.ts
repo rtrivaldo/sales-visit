@@ -27,14 +27,10 @@ export function dashboardBreadcrumb(
   if (exact) return { title: exact.title, parent: { title: exact.group } };
   // Exact creation routes must not fall through to a detail route for other roles.
   if (["/visits/new", "/stock-reports/new"].includes(path)) return null;
-  const detail = /^\/(visits|outlets|stock-reports)\/[^/]+$/.exec(path);
+  const detail = /^\/(visits|outlets)\/[^/]+$/.exec(path);
   if (!detail) return null;
   const section = detail[1];
-  const menu = items.find((item) =>
-    section === "stock-reports"
-      ? "kind" in item && item.kind === "stock-reports"
-      : item.to === `/${section}`
-  );
+  const menu = items.find((item) => item.to === `/${section}`);
   if (!menu) return null;
   return {
     title:

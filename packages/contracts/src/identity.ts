@@ -3,7 +3,37 @@ import { z } from "zod";
 import type { BotPlanningService } from "./planning.ts";
 import type { BotVisitService } from "./visit-wizard.ts";
 
-export const accountRoleSchema = z.enum(["admin", "supervisor", "sales_force"]);
+export const accountRoles = [
+  "owner",
+  "admin",
+  "supervisor",
+  "sales_force",
+] as const;
+export type AccountRole = (typeof accountRoles)[number];
+export const accountRoleSchema = z.enum(accountRoles);
+export const administrativeRoles = ["owner", "admin"] as const;
+export function isAdministrator(
+  role: string | null | undefined
+): role is "owner" | "admin" {
+  return role === "owner" || role === "admin";
+}
+export function canAssignRole(actor: AccountRole, target: AccountRole) {
+  return isAdministrator(actor) && (target !== "owner" || actor === "owner");
+}
+export function assignableRoles(actor: AccountRole | undefined) {
+  return actor ? accountRoles.filter((role) => canAssignRole(actor, role)) : [];
+}
+export function canManageAccount(
+  actor: AccountRole,
+  target: AccountRole | null,
+  reducing = false
+) {
+  return (
+    isAdministrator(actor) &&
+    (actor === "owner" ||
+      (target !== "owner" && !(target === "admin" && reducing)))
+  );
+}
 export const telegramIdSchema = z.string().regex(/^[1-9][0-9]*$/);
 export const botActorSchema = z
   .object({
@@ -20,7 +50,7 @@ export interface Account {
   id: string;
   telegramUserId: string;
   status: "pending" | "active" | "rejected" | "disabled";
-  role: "admin" | "supervisor" | "sales_force" | null;
+  role: AccountRole | null;
   salesForceId: string | null;
   username: string | null;
   firstName: string | null;
@@ -38,6 +68,10 @@ export type IdentityResult<T> =
         | "not_pending"
         | "sales_force_unavailable"
         | "invalid_transition"
+        | "demo_active"
+        | "demo_expired"
+        | "demo_unavailable"
+        | "last_owner"
         | "protected_admin"
         | "last_admin"
         | "association_locked";
@@ -45,7 +79,7 @@ export type IdentityResult<T> =
 export interface DemoAccount {
   id: string;
   name: string;
-  role: "admin" | "supervisor" | "sales_force";
+  role: AccountRole;
   salesForceId: string | null;
 }
 export type BotDemoResult =
@@ -92,7 +126,7 @@ export const approvalSchema = z
   .object({
     telegramUserId: telegramIdSchema,
     role: z
-      .enum(["admin", "supervisor", "sales", "sales_force"])
+      .enum(["owner", "admin", "supervisor", "sales", "sales_force"])
       .transform((role) =>
         role === "sales" ? ("sales_force" as const) : role
       ),
@@ -128,7 +162,7 @@ export const webUserTargetSchema = z
   .strict();
 export const webUserRoleSchema = webUserTargetSchema
   .extend({
-    role: z.enum(["admin", "supervisor", "sales_force"]),
+    role: accountRoleSchema,
     salesForceId: z.string().min(1).max(256).optional(),
   })
   .refine((input) =>
@@ -157,7 +191,7 @@ export const demoAccountCreateSchema = z
             (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127
           )
       ),
-    role: z.enum(["admin", "supervisor", "sales_force"]),
+    role: accountRoleSchema,
     salesForceId: z.string().min(1).max(256).optional(),
     operationId: webOperationIdSchema,
     pending: z.boolean().optional(),

@@ -1,5 +1,10 @@
 # Dedicated demo D1 — delivery report
 
+> Historical refactor checkpoint. Latest main now supplies the demo UUID; the
+> current [Owner/reporting release runbook](owner-reporting.md) supersedes missing-
+> UUID, first-Admin and standalone stock-page guidance. No remote activation is
+> implied by either delivery report.
+
 ## Delivery status
 
 Implementation and disposable-local verification are complete; remote activation

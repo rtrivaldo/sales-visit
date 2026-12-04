@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   visitReportSummary,
   summaryText,
@@ -188,7 +189,7 @@ export function businessCommands(bot: Bot, api: BotIdentityService) {
     if (
       profile.ok &&
       profile.data?.status === "active" &&
-      profile.data.role === "admin" &&
+      isAdministrator(profile.data.role) &&
       (!demo.ok ? demo.code === "disabled" : demo.data === null)
     ) {
       const page = await call<{ items: Row[] }>(
@@ -226,18 +227,11 @@ export function businessCommands(bot: Bot, api: BotIdentityService) {
       await replyBlocks(ctx, [
         `DETAIL VISIT ${displayId(visit.id)}\nSales Force: ${label(visit.member?.name ?? visit.salesForceId)}\nOutlet ID: ${label(visit.outlet?.businessId ?? visit.outletId)}\nNama Outlet: ${label(visit.outlet?.name ?? visit.outletId)}\nWaktu: ${visit.visitedAt}\nKanal: ${visit.submissionChannel}\nCatatan: ${label(visit.notes ?? "—")}\nTindak lanjut: ${label(visit.followUp ?? "—")}`,
         visitReportSummary(visit),
-        `Laporan stok terkait: ${visit.stockReports.length}${visit.stockReports.length === 100 ? "+" : ""}`,
-        ...visit.stockReports
-          .slice(0, 5)
-          .map(
-            (report) =>
-              `${displayId(report.id)} · ${report.items.length} produk\nDetail: /detailstok ${displayId(report.id)}`
-          ),
-        ...(visit.stockReports.length > 5
-          ? [
-              `Lihat riwayat: /stockreport outletId=${displayId(visit.outletId)}`,
-            ]
-          : []),
+        `Laporan stok terkait: ${visit.stockReports.length}`,
+        ...visit.stockReports.map(
+          (report) =>
+            `${displayId(report.id)}\n${report.items.map((item) => `${displayId(item.productId)}: ${item.quantity}`).join("\n")}\nDetail: /detailstok ${displayId(report.id)}`
+        ),
       ]);
   });
   bot.command("stockreport", async (ctx) => {
@@ -445,7 +439,7 @@ export function businessCommands(bot: Bot, api: BotIdentityService) {
           throw new Error("args");
         const [role, name, code] = tokens;
         if (
-          !["admin", "supervisor", "sales_force"].includes(role!) ||
+          !["owner", "admin", "supervisor", "sales_force"].includes(role!) ||
           (role === "sales_force" ? !code : !!code)
         )
           throw new Error("args");

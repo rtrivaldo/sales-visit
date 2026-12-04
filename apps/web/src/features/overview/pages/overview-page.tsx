@@ -4,6 +4,7 @@ import {
   StorefrontIcon,
   UsersIcon,
 } from "@phosphor-icons/react";
+import { isAdministrator } from "@sales-visit/contracts";
 import { Link, useLoaderData } from "@tanstack/react-router";
 
 import { ChannelBadge } from "@/components/channel-badge";
@@ -84,7 +85,7 @@ export function OverviewPage() {
           Lihat Outlet
         </Button>
       </nav>
-      {account?.role === "admin" && data.metrics.visits === 0 && (
+      {isAdministrator(account?.role) && data.metrics.visits === 0 && (
         <AdminGettingStarted />
       )}
       <section

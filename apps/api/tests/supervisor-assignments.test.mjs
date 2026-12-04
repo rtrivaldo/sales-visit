@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { createApp } from "../src/index.ts";
 import { hashToken } from "../src/web-auth.ts";
 
@@ -72,8 +73,7 @@ async function setup(t) {
       ""
     );
     await db.batch(
-      sql
-        .split(";")
+      sqlStatements(sql)
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s))
@@ -82,7 +82,9 @@ async function setup(t) {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".sql"))
     .toSorted();
-  for (const file of files.filter((f) => !f.startsWith("0008_")))
+  for (const file of files.filter(
+    (f) => !f.startsWith("0008_") && !f.startsWith("0022_")
+  ))
     await migrate(file);
   await db
     .prepare(
@@ -189,7 +191,9 @@ async function setup(t) {
       )
     );
   const before = await snapshots();
-  for (const file of files.filter((f) => f.startsWith("0008_")))
+  for (const file of files.filter(
+    (f) => f.startsWith("0008_") || f.startsWith("0022_")
+  ))
     await migrate(file);
   assert.deepEqual(
     await snapshots(),
@@ -1164,7 +1168,7 @@ test("D1 serialization, transaction-time authorization, rollback and Bot paginat
     }
   );
   await t.test(
-    "nested reporter scope precedes the 100-report detail bound",
+    "nested reporter scope applies to complete detail and explicit first-page pagination",
     async () => {
       await assign("a", "sup-a");
       const statements = [];
@@ -1182,7 +1186,12 @@ test("D1 serialization, transaction-time authorization, rollback and Bot paginat
         );
       await db.batch(statements);
       const detail = await get("/visits/visit-a", "sup-a");
-      assert.equal(detail.stockReports.length, 100);
+      assert.equal(detail.stockReports.length, 106);
+      assert.equal(
+        (await get("/visits/visit-a?stockPage=first", "sup-a")).stockReports
+          .length,
+        100
+      );
       assert.ok(
         detail.stockReports.every((r) => r.reporterSalesForceId === "a")
       );

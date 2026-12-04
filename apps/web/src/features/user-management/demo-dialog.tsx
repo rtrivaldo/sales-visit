@@ -1,4 +1,5 @@
 import { UserPlusIcon } from "@phosphor-icons/react";
+import { assignableRoles } from "@sales-visit/contracts";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -28,6 +29,7 @@ import {
   ApiError,
   SessionExpiredError,
   roleLabel,
+  useAccount,
   type Account,
 } from "@/features/auth/session";
 
@@ -49,6 +51,7 @@ export function DemoAccountDialog({
     error: discoveryError,
     retry,
   } = useDemoAccounts();
+  const account = useAccount();
   const router = useRouter();
   const pending = usePendingOperation();
   const [open, setOpen] = useState(false);
@@ -175,7 +178,7 @@ export function DemoAccountDialog({
       </div>
     );
   if (!data) return null;
-  const roles = ["admin", "supervisor", "sales_force"] as const;
+  const roles = assignableRoles(account?.role);
   return (
     <Dialog
       open={open}

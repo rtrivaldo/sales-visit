@@ -1,4 +1,5 @@
 import * as XLSX from "@e965/xlsx";
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   accountRoleSchema,
   telegramIdSchema,
@@ -58,7 +59,7 @@ export function importTemplate(demo = false) {
         "telegram_id dan kode_sf wajib berupa teks, bukan angka atau formula. Jangan hilangkan nol awal.",
       ],
       [
-        "nama wajib. role: admin, supervisor, sales_force. kode_sf hanya untuk sales_force.",
+        "nama wajib. role: owner (khusus Owner), admin, supervisor, sales_force. kode_sf hanya untuk sales_force.",
       ],
       ["Contoh saja", ...headers],
       ["Contoh", "123456789", "Budi Santoso", "admin", ""],
@@ -220,7 +221,8 @@ export function userImportRoutes() {
   app.use("*", async (c, next) => {
     const account = await authenticateWeb(c);
     if (!account) return c.json({ error: "Unauthorized" }, 401);
-    if (account.role !== "admin") return c.json({ error: "Forbidden" }, 403);
+    if (!isAdministrator(account.role))
+      return c.json({ error: "Forbidden" }, 403);
     const guard = managementGuard(c.env, !!account.demo);
     const hash = await hashToken(c.req.header("Authorization")!.slice(7));
     if (
@@ -300,15 +302,25 @@ export function userImportRoutes() {
           ),
           demo
         );
+        if (
+          preview.rows.some((r) => r.role === "owner") &&
+          c.get("account").role !== "owner"
+        )
+          return c.json(
+            { error: "Hanya Owner dapat memberikan peran Owner." },
+            403
+          );
         if (mode === "preview") return c.json(preview);
         if (preview.invalid)
           return c.json({ error: "Semua baris harus valid.", ...preview }, 409);
         if (
-          preview.rows.some((row) => row.role === "admin") &&
+          preview.rows.some((row) => isAdministrator(row.role)) &&
           input.confirmAdmins !== true
         )
           return c.json(
-            { error: "Konfirmasi khusus pembuatan akun Admin diperlukan." },
+            {
+              error: "Konfirmasi khusus pembuatan akun Owner/Admin diperlukan.",
+            },
             400
           );
         const rows = preview.rows.map((row) => ({
@@ -319,6 +331,7 @@ export function userImportRoutes() {
         // One all-or-nothing eligibility gate for the entire file, inside the write transaction.
         const gate = `${webAdminGuard} AND ${operationWriteGuard} AND NOT EXISTS (
         SELECT 1 FROM json_each(?) entry WHERE
+          (json_extract(entry.value,'$.role')='owner' AND NOT EXISTS(SELECT 1 FROM web_sessions ws JOIN users a ON a.id=ws.user_id WHERE ws.token_hash=? AND a.role='owner' AND a.status='active')) OR
           ${demo ? "EXISTS (SELECT 1 FROM demo_user_ownership WHERE sandbox_identity = json_extract(entry.value, '$.telegramId'))" : "EXISTS (SELECT 1 FROM telegram_identities WHERE telegram_user_id = json_extract(entry.value, '$.telegramId'))"} OR
           (json_extract(entry.value, '$.salesForceId') IS NOT NULL AND (
             (SELECT count(*) FROM sales_force WHERE id = json_extract(entry.value, '$.salesForceId') COLLATE NOCASE AND ${managementSfScope("sales_force", demo)}) <> 1 OR
@@ -331,7 +344,8 @@ export function userImportRoutes() {
               data,
               hash,
               ...operationWriteBindings(input.operationId!),
-              data
+              data,
+              hash
             ),
           businessDatabase(c)
             .prepare(`INSERT INTO ${demo ? "demo_user_ownership (user_id, sandbox_identity)" : "telegram_identities (user_id, telegram_user_id)"}

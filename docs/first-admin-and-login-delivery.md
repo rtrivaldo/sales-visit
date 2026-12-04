@@ -1,5 +1,10 @@
 # First Admin and Telegram login — partial delivery
 
+> Owner supersedes first-Admin initialization in migration 0022. Follow the
+> [current verified upgrade and recovery procedure](owner-reporting.md), preserving
+> the original receipt as evidence. Old variable/role/setup instructions below are
+> historical; automatic one-action Telegram login remains unchanged.
+
 > Historical delivery at `bdbae32`. Its authentication work is preserved by the
 > subsequent [dedicated database refactor](demo-database.md). The remaining-work
 > list and old command warnings below describe that earlier checkpoint, not the

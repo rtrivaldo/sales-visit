@@ -9,7 +9,21 @@ workspace includes scoped metrics, schedules, histories and stock reporting.
 See [Sales workspace](docs/sales-workspace.md) and the current
 [dedicated demo database architecture and operator runbook](docs/demo-database.md).
 The existing `sales-visit-dev` DB is production-critical; demo business data uses
-`sales-visit-demo`. Remote release is blocked until its owner-provided UUID is set.
+independent `sales-visit-demo`. Latest main includes both UUIDs; remote activation
+still requires explicit owner approval and verification.
+
+## Owner and combined reporting
+
+Web and Telegram Visit creation now include optional product-level Stock Reports
+in one atomic submission. Visits also expose complete linked stock and authorized
+unlinked history; standalone stock pages redirect into reporting. Searches use a
+shared 300ms debounce. `owner` inherits Admin capabilities and manages protected
+accounts subject to per-realm last-active-Owner protection. Verified original
+bootstrap Admin upgrade retains identity, relationships and the old receipt.
+Use `ID_TELEGRAM_OWNER_PERTAMA=871331604`, not the old variable. See the
+[current feature/migration/operator runbook](docs/owner-reporting.md) and
+[implementation checkpoint](docs/owner-reporting-progress.md). Migration 0022 is
+required in both active D1s; no remote migration/deployment is performed here.
 
 ## Tech stack and workspace
 
@@ -41,7 +55,7 @@ npm install --global pnpm@10.30.1
 node --version  # v24.x
 pnpm --version # 10.30.1
 
-git clone https://github.com/a8k-lab/sales-visit.git
+git clone https://github.com/rtrivaldo/sales-visit.git
 cd sales-visit
 pnpm install
 ```
@@ -69,7 +83,8 @@ For Web + API **without Telegram**, set `APP_ENV="local"` and
 `DEMO_AUTH_ENABLED="true"` in `apps/api/.dev.vars` (included in the example).
 Leave `TELEGRAM_CLIENT_ID` empty and skip all Bot configuration/startup. After
 seeding below, open `/login` and choose an account under **Demo Login**.
-These are real D1 Users and sessions with live role-based authorization.
+These are persisted sandbox D1 Users/sessions in DEMO_DB, not real Telegram
+identities; live role-based authorization still applies.
 Telegram Login remains available separately; preparation starts automatically,
 while the popup opens only after an explicit **Masuk dengan Telegram** click.
 See [demo/staging setup and safety](docs/demo-environment.md).
@@ -80,12 +95,12 @@ See [demo/staging setup and safety](docs/demo-environment.md).
 pnpm db:migrate:local
 pnpm db:migrate:demo:local
 pnpm db:seed:local # optional original synthetic fixtures
-pnpm db:seed:demo:local # 20 demo accounts + operational fixtures
+pnpm db:seed:demo:local # 21 demo accounts + operational fixtures
 ```
 
 The real and demo seeds use distinct local bindings. Demo seeding uses guarded
 fixture reconciliation: user-created/modified data is protected, not overwritten. Demo personas have no Telegram identity. The demo seed includes
-2 Admins, 4 Supervisors and 14 Sales Force users with distinct associations.
+1 Owner, 2 Admins, 4 Supervisors and 14 Sales Force users with distinct associations.
 For Telegram-only registration/approval, see
 [Bot account setup](apps/bot/README.md#local-accounts).
 

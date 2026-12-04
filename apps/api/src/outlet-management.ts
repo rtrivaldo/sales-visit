@@ -1,3 +1,4 @@
+import { isAdministrator } from "@sales-visit/contracts";
 import {
   outletDetailSchema,
   planningIdSchema,
@@ -47,7 +48,7 @@ export function outletManagementRoutes() {
     const account = await authenticateWeb(c);
     if (!account) return c.json({ error: "Unauthorized" }, 401);
     if (
-      account.role !== "admin" ||
+      !isAdministrator(account.role) ||
       (account.demo && c.req.method === "POST" && !demoWriteEnabled(c.env))
     )
       return c.json({ error: "Forbidden" }, 403);

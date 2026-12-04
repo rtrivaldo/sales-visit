@@ -291,10 +291,7 @@ export async function createVisit(
       throw new OperationError(404, "Outlet not found or not assigned");
   };
   if (guard) {
-    if (
-      telegram &&
-      (identity.submissionChannel !== "telegram" || data.stockReport)
-    )
+    if (telegram && identity.submissionChannel !== "telegram")
       throw new OperationError(400, "Invalid Telegram submission");
     if (sessionGuard && !(await db.get(sql`SELECT 1 WHERE ${sessionGuard}`)))
       throw new OperationError(401, "Unauthorized");

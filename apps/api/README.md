@@ -4,6 +4,18 @@ Hono API on Cloudflare Workers, backed by D1 through `@sales-visit/db`.
 The Web uses authenticated HTTP endpoints; the Bot uses the private `BotIdentity`
 Service Binding. Only this Worker owns D1.
 
+## Owner and combined reports
+
+Migration 0022 adds Owner constraints/initialization evidence and stock wizard
+steps to the shared schema. Verified bootstrap uses
+`ID_TELEGRAM_OWNER_PERTAMA=871331604`; the existing first-Admin receipt is retained
+for a strictly verified, idempotent upgrade. Visit creation accepts the existing
+optional stock contract and persists the combined operation atomically. Owner
+inherits administrative handlers with transaction-time protected-account checks.
+Linked stock pagination (`visitId`) and unlinked history (`unlinked=true`) enforce
+current realm/role/parent scope. See the [current runbook](../../docs/owner-reporting.md)
+for configuration, recovery and owner-controlled rollout; no remote actions here.
+
 ## Local development
 
 Follow the root [Local Development guide](../../README.md#local-development)

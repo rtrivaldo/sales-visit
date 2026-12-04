@@ -5,6 +5,7 @@ import {
   parseVisitAnswer,
   visitReportSchema,
   createVisitSchema,
+  parseQuantity,
   type BotActor,
   type VisitDraftPayload,
   type VisitDraftStep,
@@ -40,7 +41,15 @@ function planningBatch(
 }
 
 const TTL = 24 * 3600000;
-const active = new Set(["outlet", "time", "notes", "followUp", "review"]);
+const active = new Set([
+  "outlet",
+  "time",
+  "notes",
+  "followUp",
+  "stockChoice",
+  "stockItems",
+  "review",
+]);
 export type WizardRow = {
   simulation?: true;
   demo?: true;
@@ -341,7 +350,50 @@ export class VisitWizard {
       )
         return success(row, "invalid_input");
       let next: VisitDraftStep;
-      if (row.step === "outlet") {
+      if (row.step === "stockChoice") {
+        if (/^(y|ya)$/i.test(value)) {
+          const products = await this.db
+            .prepare("SELECT id,name FROM products ORDER BY id LIMIT 100")
+            .all<{ id: string; name: string }>();
+          if (!products.results.length) return success(row, "invalid_input");
+          payload.stockMode = "include";
+          payload.stockItems = [];
+          payload.stockCatalog = products.results;
+          next = "stockItems";
+        } else if (/^(n|lewati|tidak)$/i.test(value)) {
+          payload.stockMode = "skip";
+          delete payload.stockReport;
+          next = "review";
+        } else return success(row, "invalid_input");
+      } else if (row.step === "stockItems") {
+        if (/^(selesai|done)$/i.test(value)) {
+          if (!payload.stockItems?.length) return success(row, "invalid_input");
+          payload.stockReport = {
+            reportedAt: payload.visitedAt!,
+            items: payload.stockItems,
+          };
+          next = "review";
+        } else {
+          const match = /^(.*?)\s+([^\s]+)$/.exec(value.trim());
+          const quantity = match ? parseQuantity(match[2]!) : undefined;
+          const productId = match?.[1];
+          if (
+            !productId ||
+            quantity === undefined ||
+            !(await this.db
+              .prepare("SELECT 1 FROM products WHERE id=?")
+              .bind(productId)
+              .first())
+          )
+            return success(row, "invalid_input");
+          const items = (payload.stockItems ?? []).filter(
+            (i) => i.productId !== productId
+          );
+          if (items.length >= 100) return success(row, "invalid_input");
+          payload.stockItems = [...items, { productId, quantity }];
+          next = "stockItems";
+        }
+      } else if (row.step === "outlet") {
         // Narrow SF-only lookup for Visit entry, not Outlet management/listing.
         const id = visitDraftPayloadSchema.shape.outletId.safeParse(value);
         if (!id.success) return success(row, "invalid_input");
@@ -387,7 +439,9 @@ export class VisitWizard {
         Object.assign(payload, { [question[0]]: answer });
         payload.visitedAt ??= new Date(now).toISOString();
         next = visitQuestions.every(([key]) => payload[key] !== undefined)
-          ? "review"
+          ? payload.stockMode
+            ? "review"
+            : "stockChoice"
           : "notes";
       } else return success(row, "invalid_input");
       const changed = await this.change(
@@ -422,6 +476,7 @@ export class VisitWizard {
             visitedAt: payload.visitedAt,
             notes: payload.notes,
             followUp: payload.followUp,
+            stockReport: payload.stockReport,
           })
         : null;
       if (!parsed?.success) return success(row, "invalid_input");
@@ -480,6 +535,7 @@ export class VisitWizard {
             visitedAt: payload.visitedAt,
             notes: payload.notes,
             followUp: payload.followUp,
+            stockReport: payload.stockReport,
           },
           {
             telegramUserId: actor.telegramUserId,

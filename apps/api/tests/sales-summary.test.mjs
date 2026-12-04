@@ -9,6 +9,7 @@ import {
   snapshotQueries,
   reconcile,
 } from "../../../scripts/demo-fixtures.mjs";
+import { sqlStatements } from "../../../scripts/demo-refresh-preflight.mjs";
 import { insertSql } from "../../../scripts/demo-transfer.mjs";
 import { createApp } from "../src/index.ts";
 import { businessClock } from "../src/summary.ts";
@@ -27,9 +28,7 @@ test("business clock crosses Jakarta day, week and month boundaries independentl
 const setup = dualD1;
 async function execute(db, sql) {
   return db.batch(
-    sql
-      .replace(/^\s*--.*$/gm, "")
-      .split(";")
+    sqlStatements(sql.replace(/^\s*--.*$/gm, ""))
       .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => db.prepare(s))

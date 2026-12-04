@@ -24,7 +24,7 @@ export function operationalScope(
         select 1 from telegram_identities scope_identity where scope_identity.user_id=scope_user.id
       ) then 0 else 1 end))
     and (
-      scope_user.role = 'admin'
+      scope_user.role IN ('owner','admin')
       or (scope_user.role = 'supervisor' and exists (
         select 1 from sales_force_supervisors scope_assignment
         where scope_assignment.supervisor_user_id = scope_user.id

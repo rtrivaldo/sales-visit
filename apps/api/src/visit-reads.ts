@@ -30,7 +30,14 @@ export function validReadQuery(c: Context<WebEnv>) {
       : path === "/schedules"
         ? ["weekday", "salesForceId", "after", "q"]
         : path === "/stock-reports"
-          ? [...paging, "salesForceId", "reporterSalesForceId", "outletId"]
+          ? [
+              ...paging,
+              "salesForceId",
+              "reporterSalesForceId",
+              "outletId",
+              "visitId",
+              "unlinked",
+            ]
           : ["/sales-force", "/outlets", "/products"].includes(path)
             ? [
                 ...paging,
@@ -41,8 +48,13 @@ export function validReadQuery(c: Context<WebEnv>) {
             : path === "/visits/outlet-options"
               ? ["after"]
               : path.startsWith("/visits/")
-                ? ["include"]
+                ? ["include", "stockPage"]
                 : [];
+  if (
+    query.unlinked !== undefined &&
+    (query.unlinked !== "true" || query.visitId)
+  )
+    return false;
   if (query.assigned !== undefined && query.assigned !== "own") return false;
   for (const [key, max] of [
     ["reportingWeek", 4],
@@ -56,12 +68,20 @@ export function validReadQuery(c: Context<WebEnv>) {
     )
       return false;
   }
+  if (query.stockPage !== undefined && query.stockPage !== "first")
+    return false;
   if (query.include !== undefined && query.include !== "references")
     return false;
   if (Object.keys(query).some((key) => !allowed.includes(key))) return false;
   if (Object.keys(query).some((key) => (c.req.queries(key)?.length ?? 0) > 1))
     return false;
-  for (const key of ["salesForceId", "reporterSalesForceId", "outletId", "q"]) {
+  for (const key of [
+    "salesForceId",
+    "reporterSalesForceId",
+    "outletId",
+    "visitId",
+    "q",
+  ]) {
     const value = query[key];
     if (
       value !== undefined &&
@@ -196,7 +216,7 @@ export async function visitDetail(c: Context<WebEnv>) {
       outlet: { columns: { id: true, name: true, businessId: true } },
       salesForce: { columns: { id: true, name: true } },
       stockReports: {
-        limit: 100,
+        limit: c.req.query("stockPage") === "first" ? 100 : undefined,
         where: (t) =>
           operationalScope(c.get("account").id, t.reporterSalesForceId),
         orderBy: (t, { desc, asc }) => [desc(t.reportedAt), asc(t.id)],
