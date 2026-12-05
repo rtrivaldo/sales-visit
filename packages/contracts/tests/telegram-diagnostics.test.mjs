@@ -73,7 +73,7 @@ test("database, unsafe bootstrap, realm, timeout and unknown errors remain class
     ],
     [
       "Unsafe original bootstrap evidence; audited recovery required PRIVATE_PERSON",
-      "owner_bootstrap",
+      "owner_evidence_unsafe",
     ],
     ["Database demo belum diinisialisasi. PRIVATE_PERSON", "realm_resolution"],
     ["Request timed out after 10000 ms PRIVATE_BODY", "webhook_timeout"],

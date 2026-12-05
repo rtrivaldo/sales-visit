@@ -397,7 +397,8 @@ test("real Worker webhook/RPC diagnoses getMe, delivery, menu, bootstrap and D1 
   assert.ok(
     bootstrapApi.some(
       (e) =>
-        e.stage === "owner_bootstrap" && e.classification === "owner_bootstrap"
+        e.stage === "owner_bootstrap" &&
+        e.classification === "owner_evidence_unsafe"
     )
   );
   assert.equal(

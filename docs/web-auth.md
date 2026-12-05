@@ -7,6 +7,15 @@
 > DEMO_DB. The older deployment milestones below are historical. Active real DB
 > `sales-visit-dev` is production-critical; reserved `sales-visit` is not a target.
 
+## Legacy Owner follow-up
+
+The no-receipt incident case now permits ordinary authentication of an existing
+verified active real Admin while retaining Admin role. It does not auto-promote,
+create receipts or ignore configuration/database/unsafe-evidence failures. Owner
+recovery is separate, signed and audited; see [the current recovery runbook](legacy-owner-recovery.md).
+Sessions continue to check live roles/status and see a later authorized recovery
+or demotion without destruction or stale token privileges.
+
 ## Architecture and boundaries
 
 The authentication milestone advanced login beyond ADR-0006's initial static prototype. The subsequent [Supervisor Assignment & API Scoping milestone](supervisor-assignments.md) adds live assignment administration and restricts operational monitoring; use its rollout checklist for migration 0008. Web remains a static-assets-only Worker (`sales-visit`), communicating over HTTPS with the existing `sales-visit-api`. There is no BFF, Web entrypoint, Web Service Binding, or Web report-write authorization. T1 adds [local/staging Demo Login](demo-environment.md); application identity still uses opaque Bearer sessions, while staging's Cloudflare Access perimeter additionally needs its edge cookie. The existing `sales-visit` D1, BotIdentity private RPC binding, Bot lifecycle/approval rules, durable wizard, and Telegram webhook are unchanged.

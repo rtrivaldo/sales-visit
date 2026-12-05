@@ -25,6 +25,11 @@ Use `ID_TELEGRAM_OWNER_PERTAMA=871331604`, not the old variable. See the
 [implementation checkpoint](docs/owner-reporting-progress.md). Migration 0022 is
 required in both active D1s; no remote migration/deployment is performed here.
 
+Existing verified real Admins without bootstrap history now authenticate without
+being promoted. See [legacy Owner recovery](docs/legacy-owner-recovery.md) for the
+separate two-approver, fresh-identity-proof recovery CLI and additive migration 0023. Remote recovery is disabled until the reviewed account/key policy is pinned;
+there is no public override or fabricated historical receipt.
+
 ## Tech stack and workspace
 
 pnpm workspaces and TypeScript, with independently deployed applications:

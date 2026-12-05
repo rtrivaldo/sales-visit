@@ -16,6 +16,16 @@ Linked stock pagination (`visitId`) and unlinked history (`unlinked=true`) enfor
 current realm/role/parent scope. See the [current runbook](../../docs/owner-reporting.md)
 for configuration, recovery and owner-controlled rollout; no remote actions here.
 
+## Legacy Admin authentication and Owner recovery
+
+P0 permits only verified active real Admin authentication in the no-receipt legacy
+case, preserving role and logging a handled recovery condition. Database/identity/
+configuration faults still fail closed. P0 is schema-compatible with 0022/0023.
+P1 is a separate operator CLI, not HTTP/RPC: pinned two-person approval, fresh
+OIDC proof, private backup/freeze evidence, signed recovery window and single-
+statement audited promotion. See [exact runbook](../../docs/legacy-owner-recovery.md).
+No remote recovery/deployment is performed here.
+
 ## Local development
 
 Follow the root [Local Development guide](../../README.md#local-development)

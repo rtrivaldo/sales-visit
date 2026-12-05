@@ -52,6 +52,7 @@ test("local Wrangler upgrades both populated previous-version DBs and never reap
     const run = (args) => {
       assert.ok(args.includes("--local"));
       assert.ok(!args.includes("--remote"));
+      const started = Date.now();
       const result = spawnSync(
         process.execPath,
         [cli, ...args, "--config", path, "--persist-to", join(dir, "state")],
@@ -69,7 +70,17 @@ test("local Wrangler upgrades both populated previous-version DBs and never reap
           },
         }
       );
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        result.status,
+        0,
+        JSON.stringify({
+          status: result.status,
+          signal: result.signal,
+          errorCode: result.error?.code,
+          elapsedMs: Date.now() - started,
+          stderr: result.stderr,
+        })
+      );
       return result.stdout;
     };
     const seed = join(dir, "previous-seed.sql");
@@ -97,15 +108,21 @@ test("local Wrangler upgrades both populated previous-version DBs and never reap
             "--local",
             "--json",
             "--command",
-            "PRAGMA foreign_key_check;SELECT count(*) AS n FROM users;SELECT name FROM d1_migrations ORDER BY id;SELECT name FROM sqlite_master WHERE name LIKE '_owner_copy_%';SELECT * FROM first_owner_bootstrap;",
+            "PRAGMA foreign_key_check;SELECT count(*) AS n FROM users;SELECT name FROM d1_migrations ORDER BY id;SELECT name FROM sqlite_master WHERE name LIKE '_owner_copy_%';SELECT * FROM first_owner_bootstrap;SELECT * FROM owner_recovery_receipt;SELECT * FROM owner_recovery_audit;SELECT * FROM owner_recovery_epoch;",
           ])
         );
       const first = inspect();
       assert.deepEqual(first[0].results, []);
       assert.equal(first[1].results[0].n, 20);
       assert.ok(first[2].results.some((r) => r.name === "0022_owner_role.sql"));
+      assert.ok(
+        first[2].results.some((r) => r.name === "0023_owner_recovery.sql")
+      );
       assert.deepEqual(first[3].results, []);
       assert.deepEqual(first[4].results, []);
+      assert.deepEqual(first[5].results, []);
+      assert.deepEqual(first[6].results, []);
+      assert.equal(first[7].results.length, 1);
       run(["d1", "migrations", "apply", binding, "--local"]);
       assert.deepEqual(
         inspect().map((r) => r.results),

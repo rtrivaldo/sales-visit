@@ -177,6 +177,12 @@ views; do not deploy an unreviewed schema diff.
 
 ### Audited operator recovery (unsafe evidence)
 
+The confirmed missing-receipt legacy case now has an implemented, separately
+approved [0023 recovery CLI and P0 authentication fix](legacy-owner-recovery.md).
+Existing verified active real Admin access is not contingent on Owner promotion.
+Use that runbook for this incident; the general evidence principles below still
+apply, but do not invent a historical receipt or run ad-hoc role SQL.
+
 1. Keep writers/ingress frozen. Record the incident, two-person approval, intended
    real DB UUID, target stable User ID and independently verified Telegram proof.
    Back up both DBs and rehearse restoration into independent disposable targets.

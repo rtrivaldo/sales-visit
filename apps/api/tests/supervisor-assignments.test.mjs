@@ -83,7 +83,8 @@ async function setup(t) {
     .filter((f) => f.endsWith(".sql"))
     .toSorted();
   for (const file of files.filter(
-    (f) => !f.startsWith("0008_") && !f.startsWith("0022_")
+    (f) =>
+      !f.startsWith("0008_") && !f.startsWith("0022_") && !f.startsWith("0023_")
   ))
     await migrate(file);
   await db
@@ -192,7 +193,8 @@ async function setup(t) {
     );
   const before = await snapshots();
   for (const file of files.filter(
-    (f) => f.startsWith("0008_") || f.startsWith("0022_")
+    (f) =>
+      f.startsWith("0008_") || f.startsWith("0022_") || f.startsWith("0023_")
   ))
     await migrate(file);
   assert.deepEqual(

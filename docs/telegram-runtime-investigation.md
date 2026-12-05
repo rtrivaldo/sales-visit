@@ -1,5 +1,12 @@
 # Telegram webhook runtime investigation
 
+> Incident follow-up: the initial token 401 was resolved by the operator. Read-only
+> evidence subsequently confirmed the no-receipt legacy Admin bootstrap conflict;
+> the diagnostic UUIDs cited by the incident were separate requests. See
+> [the implemented authentication fix and guarded recovery](legacy-owner-recovery.md).
+> The unconfirmed-root-cause statements below describe the earlier diagnostic
+> checkpoint, not the latest incident finding.
+
 ## Finding / remaining blocker
 
 Baseline: clean latest `main` = `origin/main` **b4f772e** (fetched/inspected).

@@ -84,14 +84,15 @@ export async function resetDemo({
     local: target === "local",
   });
   run ??= await databaseExecutor(target, "DEMO_DB");
-  const [marker, identities, bootstrap, ownerBootstrap] = await run(
-    "SELECT realm FROM database_metadata WHERE singleton=1;SELECT count(*) AS n FROM telegram_identities;SELECT count(*) AS n FROM first_admin_bootstrap;SELECT count(*) AS n FROM first_owner_bootstrap;"
+  const [marker, identities, bootstrap, ownerBootstrap, recovery] = await run(
+    "SELECT realm FROM database_metadata WHERE singleton=1;SELECT count(*) AS n FROM telegram_identities;SELECT count(*) AS n FROM first_admin_bootstrap;SELECT count(*) AS n FROM first_owner_bootstrap;SELECT count(*) AS n FROM owner_recovery_receipt;"
   );
   if (
     marker.results[0]?.realm !== "demo" ||
     identities.results[0]?.n ||
     bootstrap.results[0]?.n ||
-    ownerBootstrap.results[0]?.n
+    ownerBootstrap.results[0]?.n ||
+    recovery.results[0]?.n
   )
     throw new Error(
       "Refusing reset: dedicated demo DB without real identities/bootstrap is required"

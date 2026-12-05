@@ -138,7 +138,7 @@ export function telegramDiagnostic(
         n !== "Error" &&
         n !== "BotError"
     );
-  const classification = code
+  const category = code
     ? "telegram_api"
     : chain.some((e) => field(e, "name") === "TimeoutError") ||
         /Request timed out after \d+ ms/.test(messages)
@@ -162,6 +162,15 @@ export function telegramDiagnostic(
                 : rawName === "TypeError"
                   ? "type_error"
                   : "unknown";
+  const classification = /Legacy Owner recovery required/.test(messages)
+    ? "legacy_bootstrap_conflict"
+    : /Invalid ID_TELEGRAM_OWNER_PERTAMA/.test(messages)
+      ? "owner_configuration_invalid"
+      : /Unsafe original bootstrap evidence|First Owner bootstrap conflict|First Owner bootstrap requires/.test(
+            messages
+          )
+        ? "owner_evidence_unsafe"
+        : category;
   const stack: { file: string; line: number; column: number }[] = [];
   for (const item of chain) {
     const value = field(item, "stack");
@@ -242,6 +251,9 @@ export function sanitizeTelegramDiagnosticEvent(value: unknown) {
       "telegram_api",
       "webhook_timeout",
       "owner_bootstrap",
+      "legacy_bootstrap_conflict",
+      "owner_configuration_invalid",
+      "owner_evidence_unsafe",
       "database_query",
       "realm_resolution",
       "telegram_transport",

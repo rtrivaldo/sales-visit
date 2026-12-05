@@ -1,3 +1,4 @@
+import { reportTelegramFailure } from "@sales-visit/contracts";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
@@ -18,11 +19,7 @@ import {
 } from "./demo-auth.ts";
 export { demoEnabled, demoEligibility } from "./demo-auth.ts";
 
-import {
-  FirstOwnerBootstrapError,
-  IdentityOperations,
-  type BootstrapEnvironment,
-} from "./identity.ts";
+import { IdentityOperations, type BootstrapEnvironment } from "./identity.ts";
 
 const telegramKeys = createRemoteJWKSet(
   URL.parse("https://oauth.telegram.org/.well-known/jwks.json")!
@@ -414,13 +411,13 @@ export function authRoutes(keys: JWTVerifyGetKey = telegramKeys) {
       });
     } catch (error) {
       // Operator-actionable diagnostics, never the token, profile or challenge.
-      console.error(
-        error instanceof FirstOwnerBootstrapError
-          ? error.message
-          : "First Owner initialization database failure: inspect schema and binding"
-      );
+      reportTelegramFailure(error, {
+        layer: "api",
+        stage: "owner_bootstrap",
+        httpStatus: 503,
+      });
       return c.json(
-        { error: "Inisialisasi Admin gagal. Hubungi operator." },
+        { error: "Inisialisasi akun belum tersedia. Hubungi operator." },
         503
       );
     }

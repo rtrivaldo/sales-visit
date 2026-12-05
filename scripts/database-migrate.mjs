@@ -51,7 +51,7 @@ export async function migrate(
       throw new Error("Migration failed; no seed/reset was attempted");
     if (binding === "DEMO_DB") {
       await run(
-        "UPDATE database_metadata SET realm='demo' WHERE singleton=1 AND NOT EXISTS(SELECT 1 FROM telegram_identities) AND NOT EXISTS(SELECT 1 FROM first_admin_bootstrap) AND NOT EXISTS(SELECT 1 FROM first_owner_bootstrap);",
+        "UPDATE database_metadata SET realm='demo' WHERE singleton=1 AND NOT EXISTS(SELECT 1 FROM telegram_identities) AND NOT EXISTS(SELECT 1 FROM first_admin_bootstrap) AND NOT EXISTS(SELECT 1 FROM first_owner_bootstrap) AND NOT EXISTS(SELECT 1 FROM owner_recovery_receipt);",
         true
       );
       const marker = await run(

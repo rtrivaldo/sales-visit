@@ -388,13 +388,17 @@ test("missing, mismatched or disabled original bootstrap evidence never promotes
         .bind(kind, kind === "mismatched" ? "999" : actor.telegramUserId)
         .run();
     const before = await all(real, "SELECT * FROM users");
-    await assert.rejects(
-      botService({
-        ...env,
-        ID_TELEGRAM_OWNER_PERTAMA: actor.telegramUserId,
-      }).me(actor),
-      /bootstrap|evidence/
-    );
+    const attempt = botService({
+      ...env,
+      ID_TELEGRAM_OWNER_PERTAMA: actor.telegramUserId,
+    }).me(actor);
+    if (kind === "missing") {
+      const result = await attempt;
+      assert.equal(result.ok, true);
+      assert.equal(result.data.id, kind);
+      assert.equal(result.data.role, "admin");
+      assert.equal(result.data.status, "active");
+    } else await assert.rejects(attempt, /bootstrap|evidence/);
     assert.deepEqual(await all(real, "SELECT * FROM users"), before);
     assert.equal(await count(real, "first_owner_bootstrap"), 0);
     assert.equal(await count(real, "access_audit"), 0);

@@ -175,6 +175,83 @@ export const firstOwnerBootstrap = sqliteTable(
   ]
 );
 
+// Operator recovery is new authority, never a fabricated first-Admin event.
+export const ownerRecoveryEpoch = sqliteTable(
+  "owner_recovery_epoch",
+  {
+    singleton: integer("singleton").primaryKey().notNull(),
+    revision: integer("revision").notNull().default(0),
+    authorizationJson: text("authorization_json"),
+    windowUntil: integer("window_until").notNull().default(0),
+  },
+  (t) => [
+    check("recovery_epoch_singleton", sql`${t.singleton}=1`),
+    check(
+      "recovery_window_authorization",
+      sql`${t.authorizationJson} IS NULL OR json_valid(${t.authorizationJson})`
+    ),
+    check("recovery_window_until", sql`${t.windowUntil}>=0`),
+    check(
+      "recovery_epoch_revision",
+      sql`${t.revision} BETWEEN 0 AND 9007199254740991`
+    ),
+  ]
+);
+export const ownerRecoveryReceipt = sqliteTable(
+  "owner_recovery_receipt",
+  {
+    singleton: integer("singleton").primaryKey().notNull(),
+    recoveryId: text("recovery_id").notNull().unique(),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: "restrict" }),
+    telegramUserId: text("telegram_user_id").notNull(),
+    planSha256: text("plan_sha256").notNull(),
+    snapshotSha256: text("snapshot_sha256").notNull(),
+    expectedRevision: integer("expected_revision").notNull(),
+    authorizationJson: text("authorization_json").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(unixepoch('subsec')*1000)`),
+  },
+  (t) => [
+    check("recovery_singleton", sql`${t.singleton}=1`),
+    check("recovery_plan_hash", sql`length(${t.planSha256})=64`),
+    check("recovery_snapshot_hash", sql`length(${t.snapshotSha256})=64`),
+    check("recovery_authorization", sql`json_valid(${t.authorizationJson})`),
+  ]
+);
+export const ownerRecoveryAudit = sqliteTable(
+  "owner_recovery_audit",
+  {
+    id: text("id")
+      .primaryKey()
+      .notNull()
+      .references(() => ownerRecoveryReceipt.recoveryId, {
+        onDelete: "restrict",
+      }),
+    targetUserId: text("target_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    authorizationJson: text("authorization_json").notNull(),
+    beforeState: text("before_state").notNull(),
+    afterState: text("after_state").notNull(),
+    createdAt: integer("created_at")
+      .notNull()
+      .default(sql`(unixepoch('subsec')*1000)`),
+  },
+  (t) => [
+    check(
+      "recovery_audit_authorization",
+      sql`json_valid(${t.authorizationJson})`
+    ),
+    check("recovery_before", sql`json_valid(${t.beforeState})`),
+    check("recovery_after", sql`json_valid(${t.afterState})`),
+  ]
+);
+
 export const demoUserOwnership = sqliteTable("demo_user_ownership", {
   userId: text("user_id")
     .primaryKey()

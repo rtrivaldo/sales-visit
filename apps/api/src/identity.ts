@@ -1,6 +1,7 @@
 import {
   approvalSchema,
   observeTelegramOperation,
+  reportTelegramFailure,
   botActorSchema,
   rejectionSchema,
   roleChangeSchema,
@@ -145,6 +146,17 @@ export class IdentityOperations {
     // account was later legitimately demoted by another Owner.
     if (await this.db.prepare("SELECT 1 FROM first_owner_bootstrap").first())
       return null;
+    // P0 is deployable on 0022; the additive recovery schema is optional here.
+    const recoverySchema = await this.db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_recovery_receipt'"
+      )
+      .first();
+    if (
+      recoverySchema &&
+      (await this.db.prepare("SELECT 1 FROM owner_recovery_receipt").first())
+    )
+      return null;
     const legacy = await this.db
       .prepare(
         "SELECT user_id,telegram_user_id FROM first_admin_bootstrap WHERE singleton=1"
@@ -182,6 +194,25 @@ export class IdentityOperations {
         "Unsafe original bootstrap evidence; audited recovery required"
       );
     }
+    // Missing historical authority prevents an EXTRA privilege, not ordinary
+    // authentication of a verified, active real Admin. No catch-all fallback.
+    const recoverable = await this.db
+      .prepare(`SELECT u.id FROM users u JOIN telegram_identities t ON t.user_id=u.id
+      JOIN management_user_scope scope ON scope.user_id=u.id AND scope.demo_mode=0
+      WHERE t.telegram_user_id=? AND u.status='active' AND u.role='admin'
+      AND NOT EXISTS(SELECT 1 FROM demo_owned_user_ids d WHERE d.user_id=u.id)
+      AND NOT EXISTS(SELECT 1 FROM users WHERE role='owner')`)
+      .bind(configured)
+      .first();
+    if (recoverable) {
+      reportTelegramFailure(new Error("Legacy Owner recovery required"), {
+        layer: "api",
+        stage: "owner_bootstrap",
+        httpStatus: null,
+        handled: true,
+      });
+      return null;
+    }
     const id = crypto.randomUUID();
     const eventId = crypto.randomUUID();
     // Legacy demo Admins are not real Admins. Retain independently classified
@@ -195,6 +226,7 @@ export class IdentityOperations {
         SELECT ?, 'active', 'owner' WHERE ${noAdmin}
         AND NOT EXISTS (SELECT 1 FROM first_owner_bootstrap)
         AND NOT EXISTS (SELECT 1 FROM first_admin_bootstrap)
+        ${recoverySchema ? "AND NOT EXISTS(SELECT 1 FROM owner_recovery_receipt)" : ""}
         AND NOT EXISTS (SELECT 1 FROM telegram_identities WHERE telegram_user_id=?)`)
         .bind(id, configured),
       this.db

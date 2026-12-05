@@ -34,7 +34,8 @@ async function setup(t) {
     .filter((f) => f.endsWith(".sql"))
     .toSorted();
   for (const file of files.filter(
-    (f) => !f.startsWith("0009_") && !f.startsWith("0022_")
+    (f) =>
+      !f.startsWith("0009_") && !f.startsWith("0022_") && !f.startsWith("0023_")
   ))
     await migrate(file);
   const run = (sql, ...args) =>
@@ -78,7 +79,8 @@ async function setup(t) {
   // Apply additive migration to populated pre-A2 schema, not just an empty DB.
   const before = await db.prepare("SELECT * FROM visits").all();
   for (const file of files.filter(
-    (f) => f.startsWith("0009_") || f.startsWith("0022_")
+    (f) =>
+      f.startsWith("0009_") || f.startsWith("0022_") || f.startsWith("0023_")
   ))
     await migrate(file);
   assert.deepEqual(

@@ -10,6 +10,17 @@ Private ESM workspace package owning Drizzle schemas, relations, and versioned
 SQLite migrations for Cloudflare D1. Domain: [`CONTEXT.md`](../../CONTEXT.md)
 and ADRs 0002–0005. No API, auth, frontend, or Telegram dependencies.
 
+## Authorized legacy recovery (0023)
+
+Additive `owner_recovery_epoch`, immutable `owner_recovery_receipt` and dedicated
+operator audit preserve older receipts and all business tables. A separately
+approved frozen window enables revision tracking; it is inactive during ordinary
+operation so existing D1 mutation row-count/idempotency guards are preserved.
+One receipt INSERT atomically creates its audit and updates only the existing
+Admin's role. SQL rejects demo, stale state, conflicting authority and expiry.
+See [security/commands/order](../../docs/legacy-owner-recovery.md). No historical
+migration is rewritten; no role is changed by applying the migration itself.
+
 ## Owner upgrade (0022)
 
 `0022_owner_role.sql` preserves populated users and their full dependency graph,
