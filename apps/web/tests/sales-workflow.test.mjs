@@ -432,6 +432,41 @@ test("dedicated report form validates, retains failed input, retries the same id
   assert.equal(state.invalidations, 1);
   await view.dispose();
 });
+test("both currency fields regroup generic input events and submit unchanged numeric contracts", async () => {
+  state.search = { outlet: "outlet-a" };
+  state.allowed = true;
+  state.posts = [];
+  state.navigate = [];
+  state.save = async () => ({ id: "money-visit" });
+  const view = await mount(NewVisitPage);
+  try {
+    await tick(300);
+    await fill(view);
+    for (const [id, digits, display] of [
+      ["digiposBalance", "1000000", "1.000.000"],
+      ["totalPurchase", "10000000", "10.000.000"],
+    ]) {
+      const field = view.container.querySelector("#" + id);
+      await input(field, "");
+      for (const digit of digits) await input(field, field.value + digit);
+      assert.equal(field.value, display);
+      assert.equal(field.type, "text");
+    }
+    const total = view.container.querySelector("#totalPurchase");
+    await input(total, "9007199254740992");
+    await submit(view);
+    assert.equal(state.posts.length, 0, "overflow remains invalid");
+    await input(total, "10000000");
+    await submit(view);
+    assert.equal(state.posts.length, 1);
+    const body = JSON.parse(state.posts[0].body);
+    assert.equal(body.digiposBalance, 1000000);
+    assert.equal(body.totalPurchase, 10000000);
+    assert.equal(typeof body.totalPurchase, "number");
+  } finally {
+    await view.dispose();
+  }
+});
 test("assigned outlet selector loads every page, keeps string IDs and refuses unauthorized schedule preselection", async () => {
   state.allowed = true;
   state.posts = [];
@@ -953,7 +988,7 @@ test("Rupiah input formats zero and grouped amounts but does not repair malforme
   await input(control, "0");
   assert.equal(value, "0");
   await input(control, "Rp 1.234.567");
-  assert.equal(value, "1.234.567");
+  assert.equal(value, "1234567");
   await input(control, "1,5");
   assert.equal(value, "1,5");
   await input(control, "abc100");
