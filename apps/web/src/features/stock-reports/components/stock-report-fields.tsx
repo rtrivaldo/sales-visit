@@ -1,4 +1,5 @@
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,11 +13,11 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { EntrySelect } from "@/features/visits/components/entry-select";
 import type { EntryErrors, StockRow } from "@/features/visits/lib/visit-entry";
 
+import { ProductCombobox } from "./product-combobox";
+
 export function StockReportFields({
-  catalog = [],
   standalone = false,
   enabled,
   rows,
@@ -24,7 +25,6 @@ export function StockReportFields({
   onToggle,
   onChange,
 }: {
-  catalog?: { id: string; name: string }[];
   standalone?: boolean;
   enabled: boolean;
   rows: StockRow[];
@@ -32,10 +32,27 @@ export function StockReportFields({
   onToggle: () => void;
   onChange: (rows: StockRow[]) => void;
 }) {
+  const focusAfterChange = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (focusAfterChange.current) {
+      document.getElementById(focusAfterChange.current)?.focus();
+      focusAfterChange.current = null;
+    }
+  }, [rows]);
   const update = (id: string, patch: Partial<StockRow>) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const selected = new Set(
+    rows.filter((row) => row.productId).map((row) => row.productId)
+  );
+  const quantity = rows.reduce((sum, row) => {
+    const valid =
+      row.productId &&
+      /^\d+$/.test(row.quantity) &&
+      Number.isSafeInteger(Number(row.quantity));
+    return valid ? sum + BigInt(row.quantity) : sum;
+  }, 0n);
   return (
-    <FieldSet>
+    <FieldSet className="min-w-0">
       <FieldLegend>
         {standalone ? "Produk yang dilaporkan" : "Laporan Stok (opsional)"}
       </FieldLegend>
@@ -56,23 +73,30 @@ export function StockReportFields({
       {enabled && (
         <FieldGroup>
           {rows.map((row, index) => (
-            <FieldSet key={row.id} className="rounded-lg border p-4">
+            <FieldSet key={row.id} className="min-w-0 rounded-lg border p-4">
               <FieldLegend variant="label">Produk {index + 1}</FieldLegend>
               <FieldGroup className="sm:flex-row sm:items-start">
-                <EntrySelect
+                <ProductCombobox
                   id={`product-${row.id}`}
-                  label="Produk"
-                  value={row.productId}
-                  options={catalog.map((product) => ({
-                    value: product.id,
-                    label: product.name,
-                    disabled: rows.some(
-                      (other) =>
-                        other.id !== row.id && other.productId === product.id
-                    ),
-                  }))}
+                  value={
+                    row.product ??
+                    (row.productId
+                      ? { id: row.productId, name: row.productId }
+                      : null)
+                  }
+                  excluded={
+                    new Set(
+                      rows
+                        .filter(
+                          (other) => other.id !== row.id && other.productId
+                        )
+                        .map((other) => other.productId)
+                    )
+                  }
                   error={errors[`${row.id}.product`]}
-                  onChange={(productId) => update(row.id, { productId })}
+                  onChange={(product) =>
+                    update(row.id, { productId: product.id, product })
+                  }
                 />
                 <Field
                   className="sm:max-w-40"
@@ -110,33 +134,42 @@ export function StockReportFields({
                 type="button"
                 variant="ghost"
                 className="self-start"
-                onClick={() =>
-                  onChange(rows.filter((item) => item.id !== row.id))
-                }
+                onClick={() => {
+                  const next = rows[index + 1] ?? rows[index - 1];
+                  focusAfterChange.current = next
+                    ? `product-${next.id}`
+                    : "add-stock-product";
+                  onChange(rows.filter((item) => item.id !== row.id));
+                }}
                 aria-label={`Hapus produk ${index + 1}`}
               >
                 <TrashIcon data-icon="inline-start" /> Hapus produk
               </Button>
             </FieldSet>
           ))}
+          <p role="status" className="text-muted-foreground text-sm">
+            {selected.size} produk dipilih · Total jumlah valid:{" "}
+            {quantity.toLocaleString("id-ID")}
+          </p>
           {errors.rows && <FieldError>{errors.rows}</FieldError>}
           <Button
             type="button"
             variant="outline"
             className="self-start"
-            disabled={rows.length >= Math.min(catalog.length, 100)}
-            onClick={() =>
-              onChange([
-                ...rows,
-                { id: crypto.randomUUID(), productId: "", quantity: "" },
-              ])
-            }
+            id="add-stock-product"
+            disabled={rows.length >= 100}
+            onClick={() => {
+              const id = crypto.randomUUID();
+              focusAfterChange.current = `product-${id}`;
+              onChange([...rows, { id, productId: "", quantity: "" }]);
+            }}
           >
             <PlusIcon data-icon="inline-start" /> Tambah produk
           </Button>
           <FieldDescription>
             Isi bilangan bulat nol atau lebih. Setiap produk hanya boleh dipilih
-            sekali.
+            sekali. Total hanya menjumlahkan baris dengan produk terpilih dan
+            jumlah valid; kolom kosong tidak dianggap nol.
           </FieldDescription>
         </FieldGroup>
       )}

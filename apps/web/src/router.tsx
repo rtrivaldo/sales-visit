@@ -32,6 +32,7 @@ import { LoginPage } from "@/features/auth/pages/login-page";
 import { WorkspacePage } from "@/features/auth/pages/workspace-page";
 import {
   ApiError,
+  accountCacheKey,
   api,
   currentAccount,
   restoreSession,
@@ -63,9 +64,17 @@ import {
   validateVisitSearch,
   type VisitFilters,
 } from "@/features/visits/lib/filter-visits";
+import {
+  loadSchedules,
+  scheduleSearch,
+  type ScheduleSearch,
+} from "@/features/visits/lib/schedule-data";
 import { loadVisits, loadVisit } from "@/features/visits/lib/visit-reads";
 import { NewVisitPage } from "@/features/visits/pages/new-visit-page";
-import { SchedulesPage } from "@/features/visits/pages/schedules-page";
+import {
+  SchedulesPage,
+  SchedulesPending,
+} from "@/features/visits/pages/schedules-page";
 import { VisitDetailPage } from "@/features/visits/pages/visit-detail-page";
 import { VisitsPage } from "@/features/visits/pages/visits-page";
 
@@ -174,31 +183,18 @@ const workspaceRoute = createRoute({
 const schedulesRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/schedules",
-  validateSearch: (
-    search: SearchSchemaInput & { weekday?: string; after?: string; q?: string }
-  ) => ({
-    weekday:
-      typeof search.weekday === "string" &&
-      /^(today|all|[1-7])$/.test(search.weekday)
-        ? search.weekday
-        : "today",
-    after: typeof search.after === "string" ? search.after : "",
-    q: typeof search.q === "string" ? search.q.slice(0, 200) : "",
-  }),
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => {
-    const weekday =
-      deps.weekday === "today"
-        ? String(new Date(Date.now() + 7 * 3600000).getUTCDay() || 7)
-        : deps.weekday;
-    const q = new URLSearchParams({
-      ...(weekday === "all" ? {} : { weekday }),
-      ...(deps.after ? { after: deps.after } : {}),
-      ...(deps.q.trim() ? { q: deps.q.trim() } : {}),
-    });
-    return api<WebSchedulePage>(`/schedules?${q}`);
-  },
-  pendingComponent: OperationalPending,
+  validateSearch: (search: SearchSchemaInput & Partial<ScheduleSearch>) =>
+    scheduleSearch(search),
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  loader: ({ deps, abortController }) =>
+    // loaderDeps may run before the parent has restored the session on a
+    // cold load. Resolve role here, after the authenticated beforeLoad.
+    loadSchedules(
+      deps,
+      currentAccount()?.role === "sales_force",
+      abortController.signal
+    ),
+  pendingComponent: SchedulesPending,
   errorComponent: OperationalError,
   component: SchedulesPage,
 });

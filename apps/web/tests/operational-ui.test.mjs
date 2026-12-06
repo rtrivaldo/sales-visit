@@ -1,0 +1,1001 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { build } from "esbuild";
+import { Window } from "happy-dom";
+
+const window = new Window({ url: "http://localhost" });
+for (const key of [
+  "window",
+  "document",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLButtonElement",
+  "Element",
+  "Node",
+  "Event",
+  "MouseEvent",
+  "PointerEvent",
+  "KeyboardEvent",
+  "MutationObserver",
+  "ResizeObserver",
+  "DOMRect",
+  "navigator",
+])
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    value:
+      key === "window"
+        ? window
+        : key === "document"
+          ? window.document
+          : window[key],
+  });
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
+globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { createElement: h, act, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const fixture = (globalThis.operationalUI = {
+  scope: "real:user:sf:1",
+  account: { role: "sales_force" },
+  search: {
+    weekday: "today",
+    q: "",
+    after: "",
+    status: "all",
+    salesForceId: "",
+  },
+  data: {},
+  api: async () => ({ items: [], total: 0 }),
+  navigate: [],
+});
+async function load(entry) {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "cjs",
+    platform: "node",
+    jsx: "automatic",
+    external: ["react", "react/*", "react-dom", "react-dom/*"],
+    tsconfig: fileURLToPath(new URL("../tsconfig.app.json", import.meta.url)),
+    plugins: [
+      {
+        name: "boundaries",
+        setup(b) {
+          b.onResolve({ filter: /features\/auth\/session$/ }, () => ({
+            path: "session",
+            namespace: "fixture",
+          }));
+          b.onResolve({ filter: /^@tanstack\/react-router$/ }, () => ({
+            path: "router",
+            namespace: "fixture",
+          }));
+          b.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
+            loader: "jsx",
+            contents:
+              path === "session"
+                ? `export class SessionChangedError extends Error{};export const accountCacheKey=()=>globalThis.operationalUI.scope;export const api=(...a)=>globalThis.operationalUI.api(...a);export const useAccount=()=>globalThis.operationalUI.account;`
+                : `import{createElement}from'react';export const useSearch=()=>globalThis.operationalUI.committedSearch??globalThis.operationalUI.search;export const useLoaderData=()=>globalThis.operationalUI.data;export const useRouterState=(o)=>o.select({isLoading:!!globalThis.operationalUI.loading,location:{search:globalThis.operationalUI.search}});export const useNavigate=()=>async(v)=>{if(typeof v.search==='function')v={...v,search:v.search(globalThis.operationalUI.search)};globalThis.operationalUI.search=v.search;globalThis.operationalUI.navigate.push(v)};export const useRouter=()=>({invalidate:async()=>{globalThis.operationalUI.invalidations=(globalThis.operationalUI.invalidations??0)+1}});export const Link=({to,params,search,children,...props})=>createElement('a',{...props,href:to.replace('$outletId',params?.outletId??'').replace('$visitId',params?.visitId??'')+'?'+new URLSearchParams(search)},children);`,
+          }));
+        },
+      },
+    ],
+  });
+  const m = { exports: {} };
+  new Function("require", "module", "exports", bundle.outputFiles[0].text)(
+    createRequire(import.meta.url),
+    m,
+    m.exports
+  );
+  return m.exports;
+}
+const { ProductCombobox } = await load(
+  "../src/features/stock-reports/components/product-combobox.tsx"
+);
+const { VisitStockFields } = await load(
+  "../src/features/stock-reports/components/visit-stock-fields.tsx"
+);
+const { loadSchedules, personalProgress, scheduleSearch, pageNumbers } =
+  await load("../src/features/visits/lib/schedule-data.ts");
+const { SchedulesPage, SchedulesPending } = await load(
+  "../src/features/visits/pages/schedules-page.tsx"
+);
+const { OperationalError } = await load(
+  "../src/components/operational-state.tsx"
+);
+const { navigationFor, navigationActive } = await load(
+  "../src/app/components/navigation.ts"
+);
+async function mount(Component) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(h(Component)));
+  return {
+    container,
+    root,
+    dispose: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+async function click(el) {
+  assert.ok(el, "click target exists");
+  await act(async () => el.click());
+}
+async function input(el, text) {
+  assert.ok(el, "input exists");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    ).set.call(el, text);
+    el.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+const button = (root, text) =>
+  [...root.querySelectorAll("button")].find((el) =>
+    el.textContent.includes(text)
+  );
+const row = (id, weekday = 1, completedVisitId = null) => ({
+  id,
+  weekday,
+  outletId: `outlet-${id}`,
+  outletName: `Outlet ${id}`,
+  outletBusinessId: `B-${id}`,
+  outletNoRs: `RS-${id}`,
+  salesForceId: "sf1",
+  salesForceName: "Budi",
+  applicableDate: "2026-11-23",
+  completedVisitId,
+  completedToday: false,
+  createdAt: "",
+  updatedAt: "",
+  telegramUserId: null,
+});
+const page = (items, next = null) => ({
+  scope: fixture.scope,
+  items,
+  next,
+  total: items.length,
+  page: 1,
+  pageSize: 50,
+  days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+    weekday,
+    total: items.filter((r) => r.weekday === weekday).length,
+    completed: items.filter((r) => r.weekday === weekday && r.completedVisitId)
+      .length,
+  })),
+  today: "2026-11-23",
+  weekday: 1,
+});
+const filters = {
+  weekday: "today",
+  page: 1,
+  q: "",
+  salesForceId: "",
+  status: "all",
+  sort: "outletName",
+  direction: "asc",
+};
+
+test("Dashboard is the first and sole authorized Dashboard for every role/realm; active matching remains distinct", () => {
+  for (const role of ["owner", "admin", "supervisor", "sales_force"])
+    for (const realm of ["real", "demo"]) {
+      fixture.account = {
+        role,
+        realm,
+        demo: realm === "demo" ? { writable: false } : undefined,
+      };
+      const items = navigationFor(role);
+      const grouped = [...new Set(items.map((i) => i.group))].flatMap((group) =>
+        items.filter((i) => i.group === group)
+      );
+      assert.equal(grouped[0].title, "Dashboard");
+      assert.equal(
+        grouped[0].to,
+        role === "sales_force" ? "/workspace" : "/overview"
+      );
+      assert.equal(items.filter((i) => i.title === "Dashboard").length, 1);
+      assert.ok(items.find((i) => i.to === "/schedules"));
+      assert.ok(
+        items.every(
+          (i) => i.group !== "Administrasi" || ["owner", "admin"].includes(role)
+        )
+      );
+    }
+  assert.deepEqual(navigationFor(undefined), []);
+  const items = navigationFor("admin");
+  assert.equal(
+    navigationActive(
+      items.find((i) => i.to === "/visits"),
+      "/visits/new",
+      "products"
+    ),
+    false
+  );
+  assert.equal(
+    navigationActive(
+      items.find((i) => i.kind === "products"),
+      "/directory",
+      "sales-force"
+    ),
+    false
+  );
+});
+
+test("table loader requests one server page, preserves all filters/sort, strips own identity injection and passes cancellation", async () => {
+  const calls = [],
+    signal = new AbortController().signal;
+  fixture.api = async (path, init) => {
+    calls.push({ path, init });
+    return { ...page([row("a")]), total: 125, page: 2 };
+  };
+  const tableQuery = scheduleSearch({
+    weekday: "7",
+    page: 2,
+    q: " Outlet ",
+    salesForceId: "sf-team",
+    sort: "weekday",
+    direction: "desc",
+  });
+  const data = await loadSchedules(tableQuery, false, signal);
+  const params = new URL(calls[0].path, "http://localhost").searchParams;
+  assert.equal(params.get("view"), "table");
+  assert.equal(params.get("q"), "Outlet");
+  assert.equal(params.get("page"), "2");
+  assert.equal(params.get("sort"), "weekday");
+  assert.equal(params.get("direction"), "desc");
+  assert.equal(params.get("salesForceId"), "sf-team");
+  assert.equal(calls[0].init.signal, signal);
+  assert.equal(data.total, 125);
+  await loadSchedules(tableQuery, true, signal);
+  assert.equal(
+    new URL(calls[1].path, "http://localhost").searchParams.has("salesForceId"),
+    false
+  );
+  assert.equal(calls.length, 2, "never crawl all authorized schedule pages");
+});
+
+test("personal progress uses server-wide day totals rather than the active page; query defaults and compact page windows are safe", () => {
+  const data = {
+    ...page([row("visible")]),
+    days: [
+      { weekday: 1, total: 80, completed: 20 },
+      { weekday: 2, total: 45, completed: 30 },
+    ],
+  };
+  assert.deepEqual(personalProgress(data, "today"), {
+    total: 80,
+    completed: 20,
+    pending: 60,
+    percent: 25,
+  });
+  assert.deepEqual(personalProgress(data, "all"), {
+    total: 125,
+    completed: 50,
+    pending: 75,
+    percent: 40,
+  });
+  assert.equal(personalProgress(data, "7").percent, 0);
+  assert.equal(
+    scheduleSearch({ sort: "DROP TABLE", direction: "sideways", page: -1 })
+      .page,
+    1
+  );
+  assert.equal(scheduleSearch({ sort: "DROP TABLE" }).sort, "outletName");
+  assert.equal(scheduleSearch({ q: "  Budi   Outlet  " }).q, "Budi Outlet");
+  assert.deepEqual(pageNumbers(1, 12), [1, 2, 3, 4, 5, "ellipsis", 12]);
+  assert.deepEqual(pageNumbers(6, 12), [
+    1,
+    "ellipsis",
+    5,
+    6,
+    7,
+    "ellipsis",
+    12,
+  ]);
+  assert.deepEqual(pageNumbers(12, 12), [1, "ellipsis", 8, 9, 10, 11, 12]);
+  assert.deepEqual(pageNumbers(1, 1), [1]);
+});
+
+test("product combobox debounces, immediately aborts superseded requests, ignores late responses, retries and cancels on unmount", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  fixture.scope = "real:sf1";
+  const requests = [];
+  fixture.api = (path, init) =>
+    new Promise((resolve, reject) =>
+      requests.push({ path, init, resolve, reject })
+    );
+  const view = await mount(() =>
+    h(ProductCombobox, {
+      id: "product-test",
+      value: null,
+      excluded: new Set(),
+      onChange() {},
+    })
+  );
+  assert.equal(requests.length, 0, "closed rows do not prefetch catalogs");
+  await click(view.container.querySelector("button"));
+  assert.equal(requests.length, 1);
+  const search = document.querySelector(
+    "input[aria-label='Cari nama atau ID produk']"
+  );
+  await input(search, "baru");
+  assert.equal(requests[0].init.signal.aborted, true);
+  await act(async () => t.mock.timers.tick(299));
+  assert.equal(requests.length, 1);
+  await act(async () => t.mock.timers.tick(1));
+  assert.equal(requests.length, 2);
+  await act(async () =>
+    requests[1].resolve({ items: [{ id: "new", name: "Baru" }], total: 1 })
+  );
+  await act(async () =>
+    requests[0].resolve({ items: [{ id: "old", name: "Lama" }], total: 1 })
+  );
+  assert.match(document.querySelector("[role='listbox']").textContent, /Baru/);
+  assert.doesNotMatch(
+    document.querySelector("[role='listbox']").textContent,
+    /Lama/
+  );
+  await input(search, "gagal");
+  await act(async () => t.mock.timers.tick(300));
+  await act(async () => requests[2].reject(new Error("network")));
+  await click(button(document, "Coba lagi"));
+  assert.equal(requests.length, 4);
+  await view.dispose();
+  assert.equal(requests[3].init.signal.aborted, true);
+});
+
+test("product search paginates past 100, persists selection labels and quantities, and disables duplicate selections", async () => {
+  fixture.scope = "real:sf1";
+  fixture.api = async (path) => {
+    const offset = Number(
+      new URL(path, "http://localhost").searchParams.get("offset")
+    );
+    return {
+      items: Array.from({ length: Math.min(25, 101 - offset) }, (_, i) => ({
+        id: `p${offset + i}`,
+        name: `Produk ${offset + i}`,
+      })),
+      total: 101,
+    };
+  };
+  let rowsNow;
+  function Harness() {
+    const [rows, setRows] = useState([
+      {
+        id: "one",
+        productId: "p0",
+        product: { id: "p0", name: "Produk 0" },
+        quantity: "0",
+      },
+      { id: "two", productId: "", quantity: "7" },
+    ]);
+    rowsNow = rows;
+    return h(VisitStockFields, {
+      enabled: true,
+      rows,
+      errors: {},
+      onToggle() {},
+      onChange: setRows,
+    });
+  }
+  const view = await mount(Harness);
+  await click(view.container.querySelector("#product-two"));
+  assert.equal(
+    document.querySelector("[role='option']").getAttribute("aria-disabled"),
+    "true"
+  );
+  await click(document.querySelector("[role='option']"));
+  assert.equal(
+    rowsNow[1].productId,
+    "",
+    "disabled duplicate cannot be selected"
+  );
+  for (let i = 0; i < 4; i++)
+    await click(button(document, "Muat produk berikutnya"));
+  assert.equal(document.querySelectorAll("[role='option']").length, 101);
+  await click(
+    [...document.querySelectorAll("[role='option']")].find((el) =>
+      el.textContent.includes("ID: p100")
+    )
+  );
+  assert.equal(rowsNow[1].productId, "p100");
+  assert.equal(rowsNow[1].quantity, "7");
+  assert.equal(
+    view.container
+      .querySelector("#product-two")
+      .textContent.includes("Produk 100"),
+    true
+  );
+  assert.match(view.container.textContent, /2 produk dipilih/);
+  assert.match(view.container.textContent, /Total jumlah valid: 7/);
+  await click(view.container.querySelector("#product-two"));
+  assert.match(
+    view.container.querySelector("#product-two").textContent,
+    /Produk 100/
+  );
+  await view.dispose();
+});
+
+test("product keyboard selection does not submit a form; Escape closes and restores trigger focus", async () => {
+  fixture.api = async () => ({
+    items: [{ id: "p", name: "Produk panjang" }],
+    total: 1,
+  });
+  let submitted = 0,
+    selected = null;
+  function Harness() {
+    const [value, setValue] = useState(null);
+    return h(
+      "form",
+      {
+        onSubmit: (e) => {
+          e.preventDefault();
+          submitted++;
+        },
+      },
+      h(ProductCombobox, {
+        id: "keyboard-product",
+        value,
+        excluded: new Set(),
+        onChange: (p) => {
+          selected = p;
+          setValue(p);
+        },
+      })
+    );
+  }
+  const view = await mount(Harness);
+  const trigger = view.container.querySelector("button");
+  await click(trigger);
+  const search = document.querySelector(
+    "input[aria-label='Cari nama atau ID produk']"
+  );
+  await act(async () => {
+    search.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    search.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  });
+  assert.equal(selected?.id, "p");
+  assert.equal(submitted, 0);
+  await click(trigger);
+  await act(async () =>
+    document
+      .querySelector("input[aria-label='Cari nama atau ID produk']")
+      .dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+  );
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(document.activeElement, trigger);
+  await view.dispose();
+});
+
+test("account/realm change and row removal abort product reads; a late result cannot cross scope", async () => {
+  fixture.scope = "real:before";
+  const requests = [];
+  fixture.api = (path, init) =>
+    new Promise((resolve) => requests.push({ path, init, resolve }));
+  const props = {
+    enabled: true,
+    rows: [{ id: "realm", productId: "", quantity: "" }],
+    errors: {},
+    onToggle() {},
+    onChange() {},
+  };
+  const view = await mount(() => h(VisitStockFields, props));
+  await click(view.container.querySelector("#product-realm"));
+  fixture.scope = "demo:after";
+  await act(async () => view.root.render(h(VisitStockFields, props)));
+  assert.equal(requests[0].init.signal.aborted, true);
+  await act(async () =>
+    requests[0].resolve({
+      items: [{ id: "sensitive", name: "Real secret" }],
+      total: 1,
+    })
+  );
+  assert.doesNotMatch(document.body.textContent, /Real secret/);
+  await click(view.container.querySelector("#product-realm"));
+  await act(async () =>
+    view.root.render(h(VisitStockFields, { ...props, rows: [] }))
+  );
+  assert.equal(requests[1].init.signal.aborted, true);
+  await view.dispose();
+});
+
+test("SF agenda shows day counts/progress, pending and repeat-report actions, and status-filtered empty state", async () => {
+  fixture.account = { role: "sales_force" };
+  fixture.search = { ...filters, status: "all" };
+  fixture.data = {
+    ...page([row("a"), row("b", 1, "visit-b")]),
+    days: [
+      { weekday: 1, total: 2, completed: 1 },
+      { weekday: 2, total: 1, completed: 0 },
+    ],
+  };
+  const view = await mount(SchedulesPage);
+  assert.equal(
+    view.container
+      .querySelector("[role='progressbar']")
+      .getAttribute("aria-valuenow"),
+    "50"
+  );
+  assert.match(view.container.textContent, /2 outlet/);
+  assert.ok(
+    [...view.container.querySelectorAll("a")].some(
+      (a) => a.getAttribute("href") === "/visits/new?outlet=outlet-a"
+    )
+  );
+  assert.ok(
+    [...view.container.querySelectorAll("a")].some(
+      (a) => a.textContent === "Buat laporan lagi"
+    )
+  );
+  assert.doesNotMatch(view.container.textContent, /Outlet c/);
+  await click(button(view.container, "Selasa"));
+  assert.equal(fixture.navigate.at(-1).search.weekday, "2");
+  assert.equal(fixture.navigate.at(-1).search.page, 1);
+  assert.equal(
+    fixture.navigate.at(-1).replace,
+    false,
+    "explicit day navigation preserves browser history"
+  );
+  fixture.search = { ...filters, status: "completed" };
+  fixture.data = { ...fixture.data, items: [row("b", 1, "visit-b")], total: 1 };
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.doesNotMatch(view.container.textContent, /Outlet a/);
+  assert.match(view.container.textContent, /Outlet b/);
+  fixture.search = { ...filters, status: "all", weekday: "7" };
+  fixture.data = { ...fixture.data, items: [], total: 0 };
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.match(view.container.textContent, /Tidak ada jadwal yang cocok/);
+  assert.equal(
+    view.container
+      .querySelector("[role='progressbar']")
+      .getAttribute("aria-valuenow"),
+    "0"
+  );
+  await view.dispose();
+});
+
+test("management view preserves SF identity, page-scoped counts, filters/pagination and role/read-only actions", async () => {
+  for (const role of ["owner", "admin", "supervisor"])
+    for (const readOnly of [false, true]) {
+      fixture.account = {
+        role,
+        demo: readOnly ? { writable: false } : undefined,
+      };
+      fixture.search = { ...filters, page: 2 };
+      fixture.data = { ...page([row("a")]), page: 2, total: 125 };
+      fixture.navigate = [];
+      const view = await mount(SchedulesPage);
+      assert.match(view.container.textContent, /Budi/);
+      assert.match(view.container.textContent, /sf1/);
+      assert.match(view.container.textContent, /bukan total seluruh jadwal/);
+      assert.equal(view.container.querySelector("[role='progressbar']"), null);
+      assert.equal(
+        view.container.querySelectorAll("a[href^='/visits/new']").length,
+        0
+      );
+      assert.equal(
+        [...view.container.querySelectorAll("a")].some(
+          (a) => a.textContent === "Kelola Sales Force"
+        ),
+        role !== "supervisor" && !readOnly
+      );
+      await click(
+        view.container.querySelector('[aria-label="Halaman berikutnya"]')
+      );
+      assert.equal(fixture.navigate.at(-1).search.page, 3);
+      await click(button(view.container, "Reset filter"));
+      assert.equal(fixture.navigate.at(-1).search.page, 1);
+      assert.equal(fixture.navigate.at(-1).search.salesForceId, "");
+      await view.dispose();
+    }
+});
+
+test("schedule response rejects realm changes and preserves authorization failures", async () => {
+  fixture.scope = "real:weekly";
+  fixture.api = async () => {
+    fixture.scope = "demo:weekly";
+    return page([row("demo")]);
+  };
+  await assert.rejects(
+    loadSchedules(filters, true, new AbortController().signal),
+    /Akun berubah/
+  );
+  const forbidden = Object.assign(new Error("Forbidden"), { status: 403 });
+  fixture.api = async () => {
+    throw forbidden;
+  };
+  await assert.rejects(
+    loadSchedules(filters, false, new AbortController().signal),
+    (error) => error === forbidden
+  );
+});
+
+test("stock rows retain blank/zero distinctions, summarize large valid quantities exactly, and restore focus after removal/addition", async () => {
+  fixture.scope = "real:quantities";
+  let current;
+  function Harness() {
+    const [rows, setRows] = useState([
+      { id: "blank", productId: "blank", quantity: "" },
+      { id: "zero", productId: "zero", quantity: "0" },
+      { id: "safe1", productId: "safe1", quantity: "9007199254740991" },
+      { id: "safe2", productId: "safe2", quantity: "9007199254740991" },
+      { id: "overflow", productId: "overflow", quantity: "9007199254740992" },
+      { id: "negative", productId: "negative", quantity: "-1" },
+      { id: "fraction", productId: "fraction", quantity: "1.5" },
+    ]);
+    current = rows;
+    return h(VisitStockFields, {
+      enabled: true,
+      rows,
+      errors: { "blank.quantity": "Jumlah wajib diisi" },
+      onToggle() {},
+      onChange: setRows,
+    });
+  }
+  const view = await mount(Harness);
+  assert.equal(view.container.querySelector("#quantity-blank").value, "");
+  assert.equal(view.container.querySelector("#quantity-zero").value, "0");
+  assert.equal(
+    view.container
+      .querySelector("#quantity-blank")
+      .getAttribute("aria-describedby"),
+    "quantity-blank-error"
+  );
+  assert.match(
+    view.container.textContent,
+    /Total jumlah valid: 18\.014\.398\.509\.481\.982/
+  );
+  await click(view.container.querySelector("[aria-label='Hapus produk 1']"));
+  assert.equal(document.activeElement.id, "product-zero");
+  assert.equal(current[0].quantity, "0");
+  await click(view.container.querySelector("#add-stock-product"));
+  assert.equal(document.activeElement.id, `product-${current.at(-1).id}`);
+  assert.equal(current.at(-1).quantity, "");
+  await view.dispose();
+});
+
+test("stock row limit remains 100; product errors and empty search have accessible feedback and no create-product action", async () => {
+  const hundred = Array.from({ length: 100 }, (_, i) => ({
+    id: `limit${i}`,
+    productId: "",
+    quantity: "",
+  }));
+  const limitView = await mount(() =>
+    h(VisitStockFields, {
+      enabled: true,
+      rows: hundred,
+      errors: {},
+      onToggle() {},
+      onChange() {},
+    })
+  );
+  assert.equal(
+    limitView.container.querySelector("#add-stock-product").disabled,
+    true
+  );
+  await limitView.dispose();
+  fixture.api = async () => ({ items: [], total: 0 });
+  const view = await mount(() =>
+    h(ProductCombobox, {
+      id: "empty-product",
+      value: null,
+      excluded: new Set(),
+      error: "Pilih produk",
+      onChange() {},
+    })
+  );
+  const trigger = view.container.querySelector("button");
+  assert.equal(trigger.getAttribute("aria-invalid"), "true");
+  assert.equal(trigger.getAttribute("aria-describedby"), "empty-product-error");
+  await click(trigger);
+  assert.match(document.body.textContent, /Tidak ada produk yang cocok/);
+  const enter = new window.KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () =>
+    document
+      .querySelector("input[aria-label='Cari nama atau ID produk']")
+      .dispatchEvent(enter)
+  );
+  assert.equal(
+    enter.defaultPrevented,
+    true,
+    "unhighlighted Enter cannot submit the form"
+  );
+  assert.doesNotMatch(document.body.textContent, /Buat produk|Tambah master/);
+  await view.dispose();
+});
+
+test("SF table uses exact server-wide summaries while rendering only the current page", async () => {
+  fixture.account = { role: "sales_force" };
+  fixture.search = { ...filters };
+  fixture.data = {
+    ...page([row("partial")]),
+    total: 125,
+    days: [{ weekday: 1, total: 125, completed: 50 }],
+  };
+  const view = await mount(SchedulesPage);
+  assert.equal(
+    view.container
+      .querySelector("[role='progressbar']")
+      .getAttribute("aria-valuenow"),
+    "40"
+  );
+  assert.match(view.container.textContent, /125 outlet/);
+  assert.equal(view.container.querySelectorAll("table").length, 1);
+  assert.equal(view.container.querySelectorAll("tbody tr").length, 1);
+  assert.equal(
+    [...view.container.querySelectorAll("th")].some((th) =>
+      th.textContent.includes("Sales Force")
+    ),
+    false
+  );
+  assert.match(
+    view.container.querySelector('[data-slot="table-container"]').className,
+    /overflow-x-auto/
+  );
+  assert.ok(
+    view.container
+      .querySelector('[data-testid="schedule-table-wrapper"]')
+      .className.includes("min-w-0")
+  );
+  assert.equal(
+    view.container.querySelectorAll('tbody [data-slot="card"]').length,
+    0
+  );
+  assert.equal(button(view.container, "Muat ulang"), undefined);
+  await view.dispose();
+});
+
+test("sortable headers toggle one primary key, reset pages, and never make reports sortable", async () => {
+  fixture.account = { role: "admin" };
+  fixture.search = { ...filters, page: 3, q: "Budi" };
+  fixture.data = { ...page([row("a")]), total: 125, page: 3 };
+  fixture.navigate = [];
+  const view = await mount(SchedulesPage);
+  assert.equal(view.container.querySelectorAll("table").length, 1);
+  assert.match(view.container.textContent, /No\. RS/);
+  const headers = [...view.container.querySelectorAll("th")];
+  const reports = headers.find((th) => th.textContent === "Laporan");
+  assert.equal(reports.querySelector("button"), null);
+  assert.equal(reports.hasAttribute("aria-sort"), false);
+  assert.equal(
+    headers.find((th) => th.textContent === "Outlet").getAttribute("aria-sort"),
+    "ascending"
+  );
+  await click(button(view.container, "ID Sales Force"));
+  assert.equal(fixture.navigate.at(-1).search.sort, "salesForceId");
+  assert.equal(fixture.navigate.at(-1).search.direction, "asc");
+  assert.equal(fixture.navigate.at(-1).search.page, 1);
+  assert.equal(fixture.navigate.at(-1).search.q, "Budi");
+  // A second click while navigation is pending must use the latest URL state.
+  await click(button(view.container, "ID Sales Force"));
+  assert.equal(fixture.navigate.at(-1).search.direction, "desc");
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.equal(
+    [...view.container.querySelectorAll("th")]
+      .find((th) => th.textContent === "ID Sales Force")
+      .getAttribute("aria-sort"),
+    "descending"
+  );
+  assert.equal(
+    view.container.querySelectorAll('th[aria-sort="descending"]').length,
+    1
+  );
+  await click(button(view.container, "Hari & tanggal WIB"));
+  assert.equal(fixture.navigate.at(-1).search.sort, "weekday");
+  assert.equal(fixture.navigate.at(-1).search.direction, "asc");
+  await view.dispose();
+});
+
+test("numbered pagination uses exact totals/ranges, ellipsis, direct navigation and preserved filters", async () => {
+  fixture.account = { role: "supervisor" };
+  fixture.search = {
+    ...filters,
+    page: 6,
+    weekday: "all",
+    q: "Budi",
+    sort: "weekday",
+    direction: "desc",
+    salesForceId: "sf1",
+  };
+  fixture.data = {
+    ...page(Array.from({ length: 50 }, (_, i) => row(String(i)))),
+    page: 6,
+    total: 600,
+  };
+  const view = await mount(SchedulesPage);
+  assert.match(
+    view.container.textContent,
+    /Menampilkan 251–300 dari 600 jadwal/
+  );
+  assert.equal(
+    view.container.querySelector('[aria-current="page"]').textContent,
+    "6"
+  );
+  const callsBefore = fixture.navigate.length;
+  await click(view.container.querySelector('[aria-label="Halaman 6"]'));
+  assert.equal(
+    fixture.navigate.length,
+    callsBefore,
+    "active page does not issue redundant navigation"
+  );
+  assert.match(
+    view.container.querySelector('nav[aria-label="Halaman jadwal"]')
+      .textContent,
+    /…/
+  );
+  await click(view.container.querySelector('[aria-label="Halaman 12"]'));
+  assert.equal(fixture.navigate.at(-1).search.page, 12);
+  assert.equal(fixture.navigate.at(-1).search.q, "Budi");
+  assert.equal(fixture.navigate.at(-1).search.sort, "weekday");
+  assert.equal(fixture.navigate.at(-1).search.salesForceId, "sf1");
+  fixture.data = { ...fixture.data, page: 12 };
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.equal(
+    view.container.querySelector('[aria-label="Halaman berikutnya"]').disabled,
+    true
+  );
+  await click(
+    view.container.querySelector('[aria-label="Halaman sebelumnya"]')
+  );
+  assert.equal(fixture.navigate.at(-1).search.page, 11);
+  fixture.data = { ...page([]), total: 0 };
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.match(view.container.textContent, /Menampilkan 0–0 dari 0 jadwal/);
+  assert.equal(
+    view.container.querySelector('[aria-label="Halaman sebelumnya"]').disabled,
+    true
+  );
+  assert.equal(
+    view.container.querySelector('[aria-label="Halaman berikutnya"]').disabled,
+    true
+  );
+  await view.dispose();
+});
+
+test("unified search debounces and clear cancels pending drafts while preserving other filters", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  fixture.account = { role: "admin" };
+  fixture.scope = "real:search";
+  fixture.search = {
+    ...filters,
+    page: 3,
+    weekday: "3",
+    sort: "status",
+    direction: "desc",
+  };
+  fixture.data = page([row("a")]);
+  fixture.navigate = [];
+  const view = await mount(SchedulesPage);
+  const search = view.container.querySelector("#schedule-search");
+  await input(search, "Bu");
+  await input(search, "Budi");
+  await act(async () => t.mock.timers.tick(299));
+  assert.equal(fixture.navigate.length, 0);
+  await act(async () => t.mock.timers.tick(1));
+  assert.equal(fixture.navigate.length, 1);
+  assert.equal(fixture.navigate[0].search.q, "Budi");
+  assert.equal(fixture.navigate[0].search.page, 1);
+  assert.equal(fixture.navigate[0].search.weekday, "3");
+  assert.equal(fixture.navigate[0].search.sort, "status");
+  await act(async () => view.root.render(h(SchedulesPage)));
+  await input(search, "pending");
+  await click(view.container.querySelector('[aria-label="Hapus pencarian"]'));
+  await act(async () => t.mock.timers.tick(300));
+  assert.equal(fixture.navigate.length, 2);
+  assert.equal(fixture.navigate.at(-1).search.q, "");
+  assert.equal(view.container.querySelector("#schedule-search").value, "");
+  await view.dispose();
+});
+
+test("newer typing survives a slow loader whose committed search still contains the old query", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => {
+    delete fixture.committedSearch;
+    fixture.loading = false;
+  });
+  fixture.scope = "real:pending-query";
+  fixture.account = { role: "admin" };
+  fixture.search = { ...filters };
+  fixture.committedSearch = { ...filters };
+  fixture.data = page([row("previous")]);
+  fixture.navigate = [];
+  fixture.loading = true;
+  const view = await mount(SchedulesPage);
+  const search = view.container.querySelector("#schedule-search");
+  await input(search, "Budi");
+  await act(async () => t.mock.timers.tick(300));
+  assert.equal(fixture.search.q, "Budi");
+  await act(async () => view.root.render(h(SchedulesPage)));
+  await input(search, "Budi Pratama");
+  assert.equal(search.value, "Budi Pratama");
+  await act(async () => t.mock.timers.tick(300));
+  assert.equal(fixture.search.q, "Budi Pratama");
+  assert.equal(fixture.navigate.length, 2);
+  await view.dispose();
+});
+
+test("an aborted late page response is rejected rather than replacing a newer result", async () => {
+  const requests = [];
+  fixture.scope = "real:pages";
+  fixture.api = (path, init) =>
+    new Promise((resolve) => requests.push({ path, init, resolve }));
+  const oldController = new AbortController(),
+    nextController = new AbortController();
+  const old = loadSchedules(
+    { ...filters, page: 1 },
+    false,
+    oldController.signal
+  );
+  const latest = loadSchedules(
+    { ...filters, page: 2 },
+    false,
+    nextController.signal
+  );
+  oldController.abort();
+  requests[1].resolve({ ...page([row("new")]), page: 2, total: 125 });
+  assert.equal((await latest).items[0].id, "new");
+  requests[0].resolve({ ...page([row("old")]), page: 1, total: 125 });
+  await assert.rejects(old, { name: "AbortError" });
+});
+
+test("a role or realm change suppresses cached rows before the next loader commits", async () => {
+  fixture.scope = "real:before-role-change";
+  fixture.account = { role: "admin" };
+  fixture.search = { ...filters };
+  fixture.data = page([row("private")]);
+  fixture.scope = "demo:after-role-change";
+  fixture.account = { role: "sales_force", demo: { writable: false } };
+  const view = await mount(SchedulesPage);
+  assert.ok(view.container.querySelector('[aria-busy="true"]'));
+  assert.doesNotMatch(view.container.textContent, /Outlet private|Budi/);
+  await view.dispose();
+});
+
+test("API recovery retains its retry action after the page-level reload button is removed", async () => {
+  fixture.invalidations = 0;
+  const view = await mount(OperationalError);
+  await click(button(view.container, "Coba lagi"));
+  assert.equal(fixture.invalidations, 1);
+  await view.dispose();
+});
+
+test("schedule loading state is accessible and contains no fabricated totals", async () => {
+  const view = await mount(SchedulesPending);
+  assert.ok(view.container.querySelector("[aria-busy='true']"));
+  assert.match(
+    view.container.querySelector("[role='status']").textContent,
+    /Memuat/
+  );
+  await view.dispose();
+});

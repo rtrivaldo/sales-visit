@@ -1,6 +1,7 @@
 export * from "./visit-report.ts";
 export * from "./dashboard.ts";
 export * from "./summary.ts";
+export * from "./schedule-table.ts";
 export * from "./identity.ts";
 export * from "./telegram-diagnostics.ts";
 export * from "./visit-wizard.ts";

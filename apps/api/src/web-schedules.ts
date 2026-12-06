@@ -4,11 +4,13 @@ import { businessDatabase } from "./database-context.ts";
 import { ScheduleOperations } from "./schedules.ts";
 import { businessClock } from "./summary.ts";
 import type { WebEnv } from "./web-auth.ts";
+import { webScheduleTable } from "./web-schedule-table.ts";
 
 // Additive read-only endpoint. Existing Web routes and response shapes remain
 // intact. GET /schedules equals /jadwal semua for SF, /jadwalsales for monitors;
 // weekday=1..7 corresponds to a Bot day filter (no filter means all weekdays).
 export async function webSchedules(c: Context<WebEnv>) {
+  if (c.req.query("view") === "table") return webScheduleTable(c);
   const account = c.get("account");
   const own = account.role === "sales_force";
   if (own && c.req.query("salesForceId") !== undefined)

@@ -55,16 +55,9 @@ async function component(entry, name) {
             path: "session",
             namespace: "fixture",
           }));
-          b.onResolve({ filter: /\.\/stock-report-fields$/ }, () => ({
-            path: "stock",
-            namespace: "fixture",
-          }));
-          b.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
+          b.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
             loader: "jsx",
-            contents:
-              path === "session"
-                ? `export const accountCacheKey=()=>globalThis.searchFixture.scope;export const api=(...args)=>globalThis.searchFixture.api(...args);`
-                : `import{createElement}from'react';export const StockReportFields=({catalog})=>createElement('output',null,catalog.map(p=>p.name).join(','));`,
+            contents: `export const accountCacheKey=()=>globalThis.searchFixture.scope;export const api=(...args)=>globalThis.searchFixture.api(...args);`,
           }));
         },
       },
@@ -79,13 +72,9 @@ async function component(entry, name) {
   return m.exports[name];
 }
 const Search = await component(
-    "../src/components/debounced-search-input.tsx",
-    "DebouncedSearchInput"
-  ),
-  Products = await component(
-    "../src/features/stock-reports/components/visit-stock-fields.tsx",
-    "VisitStockFields"
-  );
+  "../src/components/debounced-search-input.tsx",
+  "DebouncedSearchInput"
+);
 async function mount(Component) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -171,39 +160,4 @@ test("search input is immediate; 300ms debounce coalesces typing, resets paginat
   await act(async () => t.mock.timers.tick(1000));
   assert.deepEqual(calls, ["alpha"]);
 });
-test("debounced product search aborts replaced requests and rejects responses arriving out of order", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const requests = [];
-  fixture.api = (path, options) =>
-    new Promise((resolve) => requests.push({ path, options, resolve }));
-  const view = await mount(() =>
-    createElement(Products, {
-      enabled: true,
-      rows: [],
-      errors: {},
-      onToggle: () => {},
-      onChange: () => {},
-    })
-  );
-  assert.equal(requests.length, 1);
-  await input(view.container.querySelector("input"), "baru");
-  await act(async () => t.mock.timers.tick(299));
-  assert.equal(requests.length, 1);
-  await act(async () => t.mock.timers.tick(1));
-  assert.equal(requests.length, 2);
-  assert.ok(requests[0].options.signal.aborted);
-  await act(async () =>
-    requests[1].resolve({ items: [{ id: "new", name: "Baru" }] })
-  );
-  await act(async () =>
-    requests[0].resolve({ items: [{ id: "old", name: "Lama" }] })
-  );
-  assert.equal(view.container.querySelector("output").textContent, "Baru");
-  assert.match(requests[1].path, /q=baru/);
-  await input(view.container.querySelector("input"), "");
-  await act(async () => t.mock.timers.tick(300));
-  assert.equal(requests.length, 3);
-  assert.doesNotMatch(requests[2].path, /q=/);
-  await view.dispose();
-  assert.ok(requests[2].options.signal.aborted);
-});
+// Actual per-row product request/keyboard/focus coverage lives in operational-ui.test.mjs.

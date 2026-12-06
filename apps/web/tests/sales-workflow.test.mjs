@@ -71,7 +71,7 @@ state.api = async (path, init) => {
   }
   if (path.startsWith("/outlets?")) return { items: [outlet] };
   if (path.startsWith("/products?"))
-    return { items: [{ id: "product", name: "Product" }] };
+    return { items: [{ id: "product", name: "Product" }], total: 1 };
   if (path === "/stock-reports") {
     state.stockPosts = (state.stockPosts ?? []).concat(init);
     return { id: "saved-stock" };
@@ -115,9 +115,9 @@ async function component(path, name) {
               loader: "jsx",
               contents:
                 fixture === "session"
-                  ? `export const accountCacheKey=()=> 'fixture-scope'; export const useAccount=()=>({role:globalThis.salesWorkflow.role??'sales_force',demo:globalThis.salesWorkflow.demo,name:'Budi',salesForceId:'SF001'}); export const currentAccount=useAccount; export class SessionExpiredError extends Error {} export const roleLabel=(r)=>({owner:'Owner',admin:'Admin',supervisor:'Supervisor',sales_force:'Sales Force'}[r]); export const api=(...a)=>globalThis.salesWorkflow.api(...a); export const ApiError = globalThis.salesWorkflow.ApiError ??= class extends Error {constructor(status,details){super('API error');this.status=status;this.details=details}};`
+                  ? `export const accountCacheKey=()=> 'fixture-scope'; export const useAccount=()=>({role:globalThis.salesWorkflow.role??'sales_force',demo:globalThis.salesWorkflow.demo,name:'Budi',salesForceId:'SF001'}); export const currentAccount=useAccount; export class SessionChangedError extends Error {} export class SessionExpiredError extends Error {} export const roleLabel=(r)=>({owner:'Owner',admin:'Admin',supervisor:'Supervisor',sales_force:'Sales Force'}[r]); export const api=(...a)=>globalThis.salesWorkflow.api(...a); export const ApiError = globalThis.salesWorkflow.ApiError ??= class extends Error {constructor(status,details){super('API error');this.status=status;this.details=details}};`
                   : fixture === "router"
-                    ? `import {createElement} from 'react'; export const useSearch=(o)=>o?.select?o.select(globalThis.salesWorkflow.search):globalThis.salesWorkflow.search; export const useLoaderData=()=>globalThis.salesWorkflow.data; export const useNavigate=()=>async(v)=>{globalThis.salesWorkflow.navigate.push(v)}; export const useRouter=()=>({invalidate:async()=>{globalThis.salesWorkflow.invalidations++}}); export const useRouterState=(o)=>o.select({location:globalThis.salesWorkflow.location}); export const Link=({to,search,params,children,...p})=>createElement('a',{...p,href:to.replace('$visitId',params?.visitId??'')+'?'+new URLSearchParams(search)},children);`
+                    ? `import {createElement} from 'react'; export const useSearch=(o)=>o?.select?o.select(globalThis.salesWorkflow.search):globalThis.salesWorkflow.search; export const useLoaderData=()=>globalThis.salesWorkflow.data; export const useNavigate=()=>async(v)=>{globalThis.salesWorkflow.navigate.push(v)}; export const useRouter=()=>({invalidate:async()=>{globalThis.salesWorkflow.invalidations++}}); export const useRouterState=(o)=>o.select({location:{...globalThis.salesWorkflow.location,search:globalThis.salesWorkflow.location?.search??globalThis.salesWorkflow.search},isLoading:false}); export const Link=({to,search,params,children,...p})=>createElement('a',{...p,href:to.replace('$visitId',params?.visitId??'')+'?'+new URLSearchParams(search)},children);`
                     : `export function EntrySelect({id,label,value,onChange,options,error}) {return <label>{label}<select id={id} value={value} onChange={e=>onChange(e.target.value)}><option value="">Pilih</option>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>{error&&<span role="alert">{error}</span>}</label>}`,
             })
           );
@@ -682,11 +682,25 @@ test("optional Stock Report uses one Visit submission, rejects empty items and d
       .find((b) => /Tambah produk/.test(b.textContent))
       .click()
   );
-  await input(
-    view.container.querySelector('select[id^="product-"]'),
-    "product"
+  await act(async () =>
+    view.container.querySelector('button[id^="product-"]').click()
   );
-  await input(view.container.querySelector('input[id^="quantity-"]'), "0");
+  await act(async () => document.querySelector('[role="option"]').click());
+  const quantity = view.container.querySelector('input[id^="quantity-"]');
+  for (const invalid of ["", "-1", "1.5", "1e3", "9007199254740992"]) {
+    await input(quantity, invalid);
+    await submit(view);
+    assert.equal(
+      state.posts.length,
+      0,
+      `quantity ${JSON.stringify(invalid)} must not submit`
+    );
+    assert.match(
+      view.container.textContent,
+      /Isi bilangan bulat nol atau lebih/
+    );
+  }
+  await input(quantity, "0");
   await submit(view);
   assert.equal(state.posts.length, 1);
   assert.equal(state.stockPosts.length, 0);
@@ -703,10 +717,22 @@ test("optional Stock Report uses one Visit submission, rejects empty items and d
 });
 
 test("schedule actions preserve the opaque outlet key and link completed records to authorized details", async () => {
-  state.search = { weekday: "today", q: "", after: "" };
+  state.location = { pathname: "/schedules" };
+  state.search = {
+    weekday: "today",
+    q: "",
+    after: "",
+    status: "all",
+    salesForceId: "",
+  };
   state.data = {
     today: "2026-11-27",
     weekday: 5,
+    scope: "fixture-scope",
+    total: 2,
+    page: 1,
+    pageSize: 50,
+    days: [{ weekday: 5, total: 2, completed: 1 }],
     next: null,
     items: [
       {
@@ -733,14 +759,14 @@ test("schedule actions preserve the opaque outlet key and link completed records
   assert.ok(
     links.some(
       (a) =>
-        a.textContent === "Buat Laporan" &&
+        a.textContent === "Buat laporan" &&
         a.getAttribute("href") === "/visits/new?outlet=outlet-a"
     )
   );
   assert.ok(
     links.some(
       (a) =>
-        a.textContent === "Lihat Detail" &&
+        a.textContent === "Lihat laporan" &&
         a.getAttribute("href") === "/visits/visit-b?"
     )
   );

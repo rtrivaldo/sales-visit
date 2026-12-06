@@ -1,6 +1,12 @@
 import { outlets, products, salesForce } from "@/data/mock-data";
 
-export type StockRow = { id: string; productId: string; quantity: string };
+export type StockRow = {
+  id: string;
+  productId: string;
+  quantity: string;
+  // Display metadata only; submission still maps to productId and quantity.
+  product?: { id: string; name: string };
+};
 export type VisitEntry = {
   outletId: string;
   salesForceId: string;

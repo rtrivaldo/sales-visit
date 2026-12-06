@@ -19,12 +19,6 @@ export const navigation = [
     group: "Ruang kerja",
   },
   {
-    title: "Jadwal Kunjungan",
-    to: "/schedules",
-    icon: ClipboardTextIcon,
-    group: "Monitoring",
-  },
-  {
     title: "Buat Laporan Kunjungan",
     to: "/visits/new",
     icon: ClipboardTextIcon,
@@ -34,6 +28,12 @@ export const navigation = [
     title: "Dashboard",
     to: "/overview",
     icon: ChartBarIcon,
+    group: "Monitoring",
+  },
+  {
+    title: "Jadwal Kunjungan",
+    to: "/schedules",
+    icon: ClipboardTextIcon,
     group: "Monitoring",
   },
   {

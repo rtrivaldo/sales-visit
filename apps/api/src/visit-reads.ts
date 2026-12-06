@@ -1,3 +1,4 @@
+import { scheduleTableQuerySchema } from "@sales-visit/contracts";
 import { createDb, sql, visits } from "@sales-visit/db";
 import type { Context } from "hono";
 
@@ -10,6 +11,14 @@ export function validReadQuery(c: Context<WebEnv>) {
   if (c.req.url.length > 16384) return false;
   const query = c.req.query();
   const path = c.req.path;
+  if (path === "/schedules" && query.view === "table") {
+    const allowed = ["view", ...Object.keys(scheduleTableQuerySchema.shape)];
+    return (
+      !Object.keys(query).some(
+        (key) => !allowed.includes(key) || (c.req.queries(key)?.length ?? 0) > 1
+      ) && scheduleTableQuerySchema.safeParse(query).success
+    );
+  }
   const paging = ["view", "limit", "offset"];
   const allowed =
     path === "/visits" || path === "/visits/export.xlsx"

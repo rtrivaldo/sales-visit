@@ -360,11 +360,12 @@ export function VisitsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Outlet / kunjungan</TableHead>
+                      <TableHead>Outlet</TableHead>
                       <TableHead>Sales Force</TableHead>
                       <TableHead>Waktu kunjungan</TableHead>
                       <TableHead>Saldo Digipos</TableHead>
-                      <TableHead>Periode / Total Belanja</TableHead>
+                      <TableHead>Periode</TableHead>
+                      <TableHead>Total Belanja</TableHead>
                       <TableHead>Kanal pelaporan</TableHead>
                       <TableHead>Laporan stok</TableHead>
                       <TableHead>
@@ -387,8 +388,7 @@ export function VisitsPage() {
                               {outlet.name}
                             </Link>
                             <span className="text-muted-foreground mt-1 block text-xs">
-                              {visit.id} ·{" "}
-                              {visit.outlet?.businessId ?? visit.outletId}
+                              {visit.outletId}
                             </span>
                           </TableCell>
                           <TableCell>{member.name}</TableCell>
@@ -401,10 +401,9 @@ export function VisitsPage() {
                               : formatRupiah(visit.digiposBalance)}
                           </TableCell>
                           <TableCell>
-                            {visit.reportingWeek === undefined
-                              ? "—"
-                              : `Minggu ke-${visit.reportingWeek} · ${visit.reportingMonth}/${visit.reportingYear}`}
-                            <br />
+                            {`Minggu ke-${visit.reportingWeek} · ${visit.reportingMonth}/${visit.reportingYear}`}
+                          </TableCell>
+                          <TableCell>
                             {visit.totalPurchase === undefined
                               ? "—"
                               : formatRupiah(visit.totalPurchase)}
