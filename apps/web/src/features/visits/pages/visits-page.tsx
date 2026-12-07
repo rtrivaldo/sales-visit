@@ -35,7 +35,6 @@ import {
   useAccount,
   type DownloadFile,
 } from "@/features/auth/session";
-import { ReportHistory } from "@/features/stock-reports/components/report-history";
 import { FilterSelect } from "@/features/visits/components/filter-select";
 import { VisitTable } from "@/features/visits/components/visit-table";
 import {
@@ -54,7 +53,7 @@ export function VisitsPage() {
     select: (state) => state.location.search,
   });
   const requestedFilters = validateVisitSearch(requested);
-  const results = data.items;
+  const results = loading ? [] : data.items;
   const [exporting, setExporting] = useState(false),
     [exportMessage, setExportMessage] = useState("");
   const [searchReset, setSearchReset] = useState(0);
@@ -387,7 +386,6 @@ export function VisitsPage() {
           </p>
         </CardContent>
       </Card>
-      <ReportHistory />
     </>
   );
 }

@@ -41,7 +41,16 @@ export interface ScheduleDaySummary {
   total: number;
   completed: number;
 }
+export interface ScheduleMonitoringSummary {
+  totalSalesForce: number;
+  totalOutlets: number;
+  totalSchedules: number;
+  completedSchedules: number;
+  pendingSchedules: number;
+}
 export interface ScheduleTablePage extends WebSchedulePage {
+  // Management-only, independent of every table filter and pagination.
+  summary?: ScheduleMonitoringSummary;
   total: number;
   page: number;
   pageSize: number;

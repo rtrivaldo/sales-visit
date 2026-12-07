@@ -217,11 +217,7 @@ export function WorkspacePage() {
                         {r.outlet?.name ?? r.outletId}
                       </Link>
                     ) : (
-                      <Link
-                        to="/visits"
-                        hash="historical-stock"
-                        className="underline"
-                      >
+                      <Link to="/stock-reports" className="underline">
                         {r.outlet?.name ?? r.outletId}
                       </Link>
                     )}

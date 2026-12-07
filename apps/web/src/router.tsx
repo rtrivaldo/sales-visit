@@ -57,6 +57,7 @@ import {
   masterSearch,
 } from "@/features/sales-force-management/data";
 import { SalesForceManagementPage } from "@/features/sales-force-management/page";
+import { StockReportsPage } from "@/features/stock-reports/pages/stock-reports-page";
 import { AssignmentsPage } from "@/features/supervisor-assignments/pages/assignments-page";
 import { loadUsers, userSearch } from "@/features/user-management/data";
 import { UserManagementPage } from "@/features/user-management/page";
@@ -220,7 +221,7 @@ const stockDetailRoute = createRoute({
         params: { visitId: report.visitId },
         replace: true,
       });
-    throw redirect({ to: "/visits", hash: "historical-stock", replace: true });
+    throw redirect({ to: "/stock-reports", replace: true });
   },
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
@@ -229,9 +230,9 @@ const stockDetailRoute = createRoute({
 const legacyStocksRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/stock-reports",
-  beforeLoad: () => {
-    throw redirect({ to: "/visits", hash: "historical-stock", replace: true });
-  },
+  component: StockReportsPage,
+  pendingComponent: OperationalPending,
+  errorComponent: OperationalError,
 });
 const overviewRoute = createRoute({
   getParentRoute: () => dashboardRoute,
@@ -283,8 +284,7 @@ const directoryRoute = createRoute({
   beforeLoad: ({ search }) => {
     if (search.kind === "stock-reports")
       throw redirect({
-        to: "/visits",
-        hash: "historical-stock",
+        to: "/stock-reports",
         replace: true,
       });
     if (

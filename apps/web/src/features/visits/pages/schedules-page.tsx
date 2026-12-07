@@ -28,6 +28,7 @@ import { accountCacheKey, useAccount } from "@/features/auth/session";
 import { formatBusinessDate } from "@/lib/formatters";
 
 import { EntrySelect } from "../components/entry-select";
+import { ScheduleMonitoring } from "../components/schedule-monitoring";
 import {
   ScheduleTable,
   SchedulePagination,
@@ -40,6 +41,7 @@ import {
 } from "../lib/schedule-data";
 
 export function SchedulesPending() {
+  const own = useAccount()?.role === "sales_force";
   return (
     <section
       aria-busy="true"
@@ -48,11 +50,18 @@ export function SchedulesPending() {
     >
       <p role="status">Memuat jadwal kunjungan…</p>
       <Skeleton className="h-10 w-2/3" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[1, 2, 3].map((n) => (
+      <div
+        className={
+          own
+            ? "grid gap-3 sm:grid-cols-3"
+            : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+        }
+      >
+        {Array.from({ length: own ? 3 : 5 }, (_, index) => index).map((n) => (
           <Skeleton key={n} className="h-28" />
         ))}
       </div>
+      <Skeleton className="h-2 w-full" />
       <Skeleton className="h-64 w-full" />
     </section>
   );
@@ -86,26 +95,14 @@ export function SchedulesPage() {
       resetScroll: false,
     });
   const progress = personalProgress(page, search.weekday);
-  const metrics = own
-    ? [
-        {
-          label: weekly ? "Target outlet–hari" : "Outlet terjadwal",
-          value: progress.total,
-        },
-        { label: "Sudah dikunjungi", value: progress.completed },
-        { label: "Belum dikunjungi", value: progress.pending },
-      ]
-    : [
-        {
-          label: "Sales Force di halaman ini",
-          value: new Set(page.items.map((r) => r.salesForceId)).size,
-        },
-        { label: "Jadwal di halaman ini", value: page.items.length },
-        {
-          label: "Outlet unik di halaman ini",
-          value: new Set(page.items.map((r) => r.outletId)).size,
-        },
-      ];
+  const metrics = [
+    {
+      label: weekly ? "Target outlet–hari" : "Outlet terjadwal",
+      value: progress.total,
+    },
+    { label: "Sudah dikunjungi", value: progress.completed },
+    { label: "Belum dikunjungi", value: progress.pending },
+  ];
   return (
     <section className="flex min-w-0 flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -142,18 +139,22 @@ export function SchedulesPage() {
           Demo hanya-baca. Data dapat ditinjau; laporan tidak dapat disimpan.
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
-        {metrics.map((metric) => (
-          <Card key={metric.label}>
-            <CardHeader>
-              <CardDescription>{metric.label}</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">
-                {metric.value}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
+      {own ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {metrics.map((metric) => (
+            <Card key={metric.label}>
+              <CardHeader>
+                <CardDescription>{metric.label}</CardDescription>
+                <CardTitle className="text-3xl tabular-nums">
+                  {metric.value.toLocaleString("id-ID")}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <ScheduleMonitoring summary={page.summary} />
+      )}
       {own ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap justify-between gap-2 text-sm">
@@ -188,8 +189,9 @@ export function SchedulesPage() {
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">
-          Ringkasan halaman sesuai filter, bukan total seluruh jadwal.
-          Pengelolaan jadwal melalui alur Telegram yang sudah tersedia.
+          Ringkasan seluruh jadwal kunjungan sesuai cakupan akses Anda, terlepas
+          dari filter tabel. Pengelolaan jadwal melalui alur Telegram yang sudah
+          tersedia.
         </p>
       )}
       {own && (

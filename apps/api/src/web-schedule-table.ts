@@ -2,6 +2,7 @@ import {
   scheduleDetailSchema,
   scheduleTableQuerySchema,
   SCHEDULE_PAGE_SIZE,
+  type ScheduleMonitoringSummary,
   type ScheduleDaySummary,
   type ScheduleSort,
   type ScheduleTablePage,
@@ -13,6 +14,10 @@ import { demoSchedulePredicate } from "./demo-data.ts";
 import { webPlanningBatch } from "./planning-access.ts";
 import { businessClock } from "./summary.ts";
 import type { WebEnv } from "./web-auth.ts";
+
+// One date/owner predicate for row completion and weekly aggregation.
+const matchesTarget = `v.sales_force_id=t.salesForceId AND v.outlet_id=t.outletId
+  AND v.visited_at>=t.dayStart AND v.visited_at<t.dayStart+86400000`;
 
 const columns: Record<ScheduleSort, string> = {
   salesForceName: "salesForceName",
@@ -60,8 +65,8 @@ export async function webScheduleTable(c: Context<WebEnv>) {
         ? null
         : Number(query.weekday);
   const scope = own
-    ? "s.sales_force_id = (SELECT salesForceId FROM actor)"
-    : `(EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin')) OR EXISTS (SELECT 1 FROM sales_force_supervisors a JOIN actor ON actor.userId=a.supervisor_user_id WHERE actor.role='supervisor' AND a.sales_force_id=s.sales_force_id))`;
+    ? "sf.id = (SELECT salesForceId FROM actor)"
+    : `(EXISTS (SELECT 1 FROM actor WHERE role IN ('owner','admin')) OR EXISTS (SELECT 1 FROM sales_force_supervisors a JOIN actor ON actor.userId=a.supervisor_user_id WHERE actor.role='supervisor' AND a.sales_force_id=sf.id))`;
   const realm = account.demo
     ? demoSchedulePredicate
     : `(${dedicatedDemoSql} OR (s.demo_only=0 AND o.demo_only=0 AND sf.demo_only=0))`;
@@ -81,20 +86,28 @@ export async function webScheduleTable(c: Context<WebEnv>) {
     account.id,
     own ? "own" : "monitoring",
     (guard) => {
-      const cte = `, scoped AS (
+      // Catalog scope includes assigned SF with no schedules. Schedule scope
+      // additionally retains the existing Outlet/schedule provenance boundary.
+      const authorized = `, authorized_sf AS (
+        SELECT sf.id,sf.name,sf.demo_only FROM sales_force sf
+        WHERE ${guard} AND ${scope}
+          AND (${dedicatedDemoSql} OR sf.demo_only=${account.demo ? 1 : 0})
+      ), authorized_schedules AS (
       SELECT s.id,s.sales_force_id AS salesForceId,s.outlet_id AS outletId,s.weekday,s.created_at AS createdAt,s.updated_at AS updatedAt,
       o.name AS outletName,o.business_id AS outletBusinessId,o.no_rs AS outletNoRs,sf.name AS salesForceName,NULL AS telegramUserId,
       (?+(s.weekday-?)*86400000) AS dayStart
-      FROM visit_schedules s JOIN outlets o ON o.id=s.outlet_id JOIN sales_force sf ON sf.id=s.sales_force_id
-      WHERE ${guard} AND ${realm} AND ${scope} AND (? IS NULL OR s.sales_force_id=?)
-      AND instr(lower(sf.name || ' ' || sf.id || ' ' || o.name || ' ' || o.id || ' ' || coalesce(o.business_id,'') || ' ' || coalesce(o.no_rs,'')),lower(?))>0
+      FROM visit_schedules s JOIN outlets o ON o.id=s.outlet_id JOIN authorized_sf sf ON sf.id=s.sales_force_id
+      WHERE ${realm}
+    )`;
+      const cte = `${authorized}, scoped AS (
+      SELECT * FROM authorized_schedules WHERE (? IS NULL OR salesForceId=?)
+      AND instr(lower(salesForceName || ' ' || salesForceId || ' ' || outletName || ' ' || outletId || ' ' || coalesce(outletBusinessId,'') || ' ' || coalesce(outletNoRs,'')),lower(?))>0
     ), targets AS (
       SELECT DISTINCT salesForceId,outletId,dayStart FROM scoped
     ), completions AS (
       SELECT t.salesForceId,t.outletId,t.dayStart,v.id AS visitId,
         row_number() OVER (PARTITION BY t.salesForceId,t.outletId,t.dayStart ORDER BY v.visited_at DESC,v.id ASC) AS position
-      FROM targets t JOIN visits v ON v.sales_force_id=t.salesForceId AND v.outlet_id=t.outletId
-        AND v.visited_at>=t.dayStart AND v.visited_at<t.dayStart+86400000
+      FROM targets t JOIN visits v ON ${matchesTarget}
     ), dated AS (
       SELECT s.*,c.visitId AS completedVisitId FROM scoped s LEFT JOIN completions c
         ON c.salesForceId=s.salesForceId AND c.outletId=s.outletId AND c.dayStart=s.dayStart AND c.position=1
@@ -118,7 +131,20 @@ export async function webScheduleTable(c: Context<WebEnv>) {
                 values,
               },
             ]
-          : []),
+          : [
+              {
+                // EXISTS stops at one matching Visit and uses existing indexed
+                // owner/date lookups; no window ranking or schedule download.
+                sql: `${authorized}, monitoring AS (
+                SELECT count(*) AS totalSchedules,count(DISTINCT outletId) AS totalOutlets,
+                  coalesce(sum(EXISTS(SELECT 1 FROM visits v WHERE ${matchesTarget})),0) AS completedSchedules
+                FROM authorized_schedules t
+              ) SELECT (SELECT count(*) FROM authorized_sf) AS totalSalesForce,
+                totalOutlets,totalSchedules,completedSchedules,
+                totalSchedules-completedSchedules AS pendingSchedules FROM monitoring`,
+                values: [clock.start, clock.weekday],
+              },
+            ]),
       ];
     }
   );
@@ -133,6 +159,12 @@ export async function webScheduleTable(c: Context<WebEnv>) {
     Math.max(1, Math.ceil(total / SCHEDULE_PAGE_SIZE))
   );
   const data: ScheduleTablePage = {
+    ...(!own
+      ? {
+          summary: result.data[2]!
+            .results[0] as unknown as ScheduleMonitoringSummary,
+        }
+      : {}),
     today: clock.today,
     weekday: clock.weekday,
     next: null,

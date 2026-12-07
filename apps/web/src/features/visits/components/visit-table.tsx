@@ -20,6 +20,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -80,7 +81,16 @@ export function VisitTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.length ? (
+          {loading ? (
+            <TableRow>
+              <TableCell colSpan={9}>
+                <p role="status" className="text-muted-foreground p-2 text-sm">
+                  Memuat kunjungan…
+                </p>
+                <Skeleton className="h-28 w-full" />
+              </TableCell>
+            </TableRow>
+          ) : rows.length ? (
             rows.map((visit) => {
               const outlet = visit.outlet ?? {
                   id: visit.outletId,

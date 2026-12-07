@@ -43,6 +43,12 @@ export const navigation = [
     group: "Monitoring",
   },
   {
+    title: "Laporan Stok",
+    to: "/stock-reports",
+    icon: PackageIcon,
+    group: "Monitoring",
+  },
+  {
     title: "Daftar Outlet",
     to: "/outlets",
     icon: StorefrontIcon,
@@ -103,6 +109,7 @@ export function navigationFor(role: Account["role"] | undefined) {
           "/schedules",
           "/visits/new",
           "/stock-reports/new",
+          "/stock-reports",
           "/visits",
           "/outlets",
         ].includes(item.to) ||

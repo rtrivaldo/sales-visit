@@ -126,6 +126,9 @@ const { OutletsPage } = await load(
 const { OutletDetailPage } = await load(
   "../src/features/outlets/pages/outlet-detail-page.tsx"
 );
+const { StockReportsPage } = await load(
+  "../src/features/stock-reports/pages/stock-reports-page.tsx"
+);
 const { navigationFor, navigationActive } = await load(
   "../src/app/components/navigation.ts"
 );
@@ -609,7 +612,7 @@ test("SF agenda shows day counts/progress, pending and repeat-report actions, an
   await view.dispose();
 });
 
-test("management view preserves SF identity, page-scoped counts, filters/pagination and role/read-only actions", async () => {
+test("management view preserves SF identity, global monitoring, filters/pagination and role/read-only actions", async () => {
   for (const role of ["owner", "admin", "supervisor"])
     for (const readOnly of [false, true]) {
       fixture.account = {
@@ -617,13 +620,45 @@ test("management view preserves SF identity, page-scoped counts, filters/paginat
         demo: readOnly ? { writable: false } : undefined,
       };
       fixture.search = { ...filters, page: 2 };
-      fixture.data = { ...page([row("a")]), page: 2, total: 125 };
+      fixture.data = {
+        ...page([row("a")]),
+        page: 2,
+        total: 125,
+        summary: {
+          totalSalesForce: 56,
+          totalOutlets: 1234,
+          totalSchedules: 2000,
+          completedSchedules: 1000,
+          pendingSchedules: 1000,
+        },
+      };
       fixture.navigate = [];
       const view = await mount(SchedulesPage);
       assert.match(view.container.textContent, /Budi/);
       assert.match(view.container.textContent, /sf1/);
-      assert.match(view.container.textContent, /bukan total seluruh jadwal/);
-      assert.equal(view.container.querySelector("[role='progressbar']"), null);
+      assert.match(
+        view.container.textContent,
+        /Ringkasan seluruh jadwal kunjungan sesuai cakupan akses Anda, terlepas dari filter tabel/
+      );
+      const monitoring = view.container.querySelector(
+        '[data-testid="schedule-monitoring"]'
+      );
+      assert.deepEqual(
+        [...monitoring.querySelectorAll('[data-slot="card-title"]')].map(
+          (el) => el.textContent
+        ),
+        ["56", "1.234", "2.000", "1.000", "1.000"]
+      );
+      assert.equal(
+        monitoring
+          .querySelector('[role="progressbar"]')
+          .getAttribute("aria-valuenow"),
+        "50"
+      );
+      assert.doesNotMatch(
+        view.container.textContent,
+        /di halaman ini|bukan total seluruh jadwal/
+      );
       assert.equal(
         view.container.querySelectorAll("a[href^='/visits/new']").length,
         0
@@ -1456,6 +1491,161 @@ test("outlet detail does not render another account's cached metadata or histori
     view.container.querySelector('[role="status"]').textContent,
     /Memuat data operasional/
   );
+  await view.dispose();
+});
+
+test("management monitoring is independent of table rows/filters, zero-safe, scope-safe and honest on older APIs", async () => {
+  fixture.account = { role: "supervisor" };
+  fixture.scope = "real:summary";
+  fixture.search = { ...filters };
+  const summary = {
+    totalSalesForce: 4,
+    totalOutlets: 5,
+    totalSchedules: 63,
+    completedSchedules: 3,
+    pendingSchedules: 60,
+  };
+  fixture.data = { ...page([row("private")]), summary };
+  const view = await mount(SchedulesPage);
+  const values = () =>
+    [
+      ...view.container.querySelectorAll(
+        '[data-testid="schedule-monitoring"] [data-slot="card-title"]'
+      ),
+    ].map((e) => e.textContent);
+  assert.deepEqual(values(), ["4", "5", "63", "3", "60"]);
+  for (const patch of [
+    { q: "absent" },
+    { weekday: "7" },
+    { page: 3 },
+    { sort: "status", direction: "desc" },
+    { status: "completed", salesForceId: "other" },
+    filters,
+  ]) {
+    fixture.search = { ...fixture.search, ...patch };
+    fixture.data = { ...fixture.data, items: [], total: 0 };
+    await act(async () => view.root.render(h(SchedulesPage)));
+    assert.deepEqual(values(), ["4", "5", "63", "3", "60"]);
+    assert.equal(
+      view.container
+        .querySelector('[role="progressbar"]')
+        .getAttribute("aria-valuenow"),
+      "5"
+    );
+  }
+  fixture.data = {
+    ...fixture.data,
+    summary: {
+      totalSalesForce: 1,
+      totalOutlets: 0,
+      totalSchedules: 0,
+      completedSchedules: 0,
+      pendingSchedules: 0,
+    },
+  };
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.equal(
+    view.container
+      .querySelector('[role="progressbar"]')
+      .getAttribute("aria-valuenow"),
+    "0"
+  );
+  delete fixture.data.summary;
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.match(
+    view.container.textContent,
+    /Ringkasan operasional belum tersedia/
+  );
+  assert.equal(
+    view.container.querySelector('[data-testid="schedule-monitoring"]'),
+    null
+  );
+  fixture.scope = "demo:other";
+  await act(async () => view.root.render(h(SchedulesPage)));
+  assert.doesNotMatch(
+    view.container.textContent,
+    /Ringkasan operasional belum tersedia|Jumlah Sales Force/
+  );
+  assert.equal(view.container.querySelectorAll(".h-28").length, 5);
+  await view.dispose();
+});
+
+test("Visit List never renders or fetches historical stock; dedicated history still loads existing records and empty state", async () => {
+  for (const records of [
+    [],
+    [
+      {
+        id: "historical",
+        visitId: null,
+        outletId: "o",
+        reporterSalesForceId: "SF1",
+        reportedAt: "2026-11-02T00:00:00Z",
+        submissionChannel: "web",
+        items: [],
+      },
+    ],
+  ]) {
+    listSetup();
+    const requests = [];
+    fixture.api = async (path) => {
+      requests.push(path);
+      return { items: records, total: records.length };
+    };
+    const visits = await mount(VisitsPage);
+    assert.match(
+      visits.container.querySelector("tbody").textContent,
+      /Outlet Contoh/
+    );
+    assert.equal(visits.container.querySelectorAll("th").length, 9);
+    assert.equal(visits.container.querySelector("#historical-stock"), null);
+    assert.doesNotMatch(
+      visits.container.textContent,
+      /Laporan stok historis tanpa kunjungan|Tidak ada laporan stok historis tanpa kunjungan/
+    );
+    assert.deepEqual(
+      requests,
+      [],
+      "no mount-time unlinked-history request on Visit List"
+    );
+    await visits.dispose();
+    const history = await mount(StockReportsPage);
+    assert.match(
+      history.container.textContent,
+      /Laporan stok historis tanpa kunjungan/
+    );
+    assert.equal(requests.length, 1);
+    assert.equal(
+      new URL(requests[0], "http://localhost").searchParams.get("unlinked"),
+      "true"
+    );
+    if (records.length)
+      assert.match(history.container.textContent, /historical/);
+    else
+      assert.match(
+        history.container.textContent,
+        /Tidak ada laporan stok historis tanpa kunjungan/
+      );
+    await history.dispose();
+  }
+});
+
+test("shared Table owns the single focusable native scroll container without affecting other scrollers", async () => {
+  listSetup();
+  const view = await mount(VisitsPage);
+  const containers = view.container.querySelectorAll(
+    '[data-slot="table-container"]'
+  );
+  assert.equal(containers.length, 1);
+  const scroll = containers[0];
+  assert.match(scroll.className, /scrollbar-hidden/);
+  assert.match(scroll.className, /overflow-x-auto/);
+  assert.doesNotMatch(scroll.className, /overflow-x-hidden/);
+  assert.equal(scroll.getAttribute("tabindex"), "0");
+  assert.equal(scroll.getAttribute("role"), "region");
+  assert.match(scroll.className, /focus-visible:ring-2/);
+  scroll.focus();
+  assert.equal(document.activeElement, scroll);
+  assert.equal(view.container.querySelectorAll(".scrollbar-hidden").length, 1);
   await view.dispose();
 });
 
