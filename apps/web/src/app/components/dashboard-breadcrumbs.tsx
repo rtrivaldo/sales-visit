@@ -46,13 +46,7 @@ export function DashboardBreadcrumbs() {
                       list.kind
                         ? { kind: list.kind }
                         : list.to === "/visits"
-                          ? validateVisitSearch({
-                              ...location.search,
-                              offset:
-                                typeof location.search.offset === "string"
-                                  ? location.search.offset
-                                  : undefined,
-                            })
+                          ? validateVisitSearch(location.search)
                           : {}
                     }
                   />

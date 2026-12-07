@@ -812,6 +812,8 @@ test("history retains range filters through pagination and offers a clear reset;
     stockReports: [],
   };
   state.data = {
+    scope: "fixture-scope",
+    offset: 0,
     items: [visit],
     total: 30,
     members: { items: [], total: 0 },
@@ -825,7 +827,7 @@ test("history retains range filters through pagination and offers a clear reset;
   );
   await act(async () =>
     [...history.container.querySelectorAll("button")]
-      .find((b) => b.textContent === "Berikutnya")
+      .find((b) => b.getAttribute("aria-label") === "Halaman berikutnya")
       .click()
   );
   const updated = state.navigate.at(-1).search(state.search);
@@ -923,8 +925,12 @@ test("Excel export preserves all active filters, excludes pagination, prevents c
     reportingMonth: "11",
     reportingYear: "2026",
     offset: "25",
+    sort: "stockReportCount",
+    direction: "asc",
   });
   state.data = {
+    scope: "fixture-scope",
+    offset: 25,
     items: [],
     total: 30,
     members: { items: [{ id: "SF001", name: "Budi" }], total: 1 },
@@ -955,6 +961,8 @@ test("Excel export preserves all active filters, excludes pagination, prevents c
   assert.equal(query.get("offset"), null);
   assert.equal(query.get("limit"), null);
   assert.equal(query.get("view"), null);
+  assert.equal(query.get("sort"), null);
+  assert.equal(query.get("direction"), null);
   for (const [key, value] of Object.entries({
     q: "Rupiah",
     salesForceId: "SF001",

@@ -1,4 +1,5 @@
 export * from "./visit-report.ts";
+export * from "./visit-list.ts";
 export * from "./dashboard.ts";
 export * from "./summary.ts";
 export * from "./schedule-table.ts";

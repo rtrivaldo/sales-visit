@@ -245,8 +245,9 @@ const visitsRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/visits",
   validateSearch: visitSearch,
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadVisits(deps),
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  loader: ({ deps, abortController }) =>
+    loadVisits(deps, abortController.signal),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: VisitsPage,
@@ -359,8 +360,12 @@ const outletsRoute = createRoute({
     q: typeof search.q === "string" ? search.q.slice(0, 200) : "",
     offset: validOffset(search.offset),
   }),
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadOutletDirectory(deps.q, deps.offset),
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  staleTime: 0,
+  preloadStaleTime: 0,
+  gcTime: 0,
+  loader: ({ deps, abortController }) =>
+    loadOutletDirectory(deps.q, deps.offset, abortController.signal),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: OutletsPage,
@@ -374,10 +379,18 @@ const outletDetailRoute = createRoute({
     visitOffset: validOffset(search.visitOffset),
     reportOffset: validOffset(search.reportOffset),
   }),
-  loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) =>
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  staleTime: 0,
+  preloadStaleTime: 0,
+  gcTime: 0,
+  loader: ({ params, deps, abortController }) =>
     orNotFound(
-      loadOutletDetail(params.outletId, deps.visitOffset, deps.reportOffset)
+      loadOutletDetail(
+        params.outletId,
+        deps.visitOffset,
+        deps.reportOffset,
+        abortController.signal
+      )
     ),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,

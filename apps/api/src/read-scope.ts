@@ -3,9 +3,26 @@ import {
   type salesForce,
   type visits,
   type stockReports,
+  type outlets,
 } from "@sales-visit/db";
 
 import { dedicatedDemoSql } from "./database-context.ts";
+
+// Web outlet directory/detail authorization, not Visit-entry eligibility.
+// Keep realm predicates at the caller. Only actual visits grant a Supervisor
+// visibility; schedules and stock reports deliberately confer no such access.
+export function outletDirectoryScope(
+  userId: string,
+  outlet: typeof outlets.id | ReturnType<typeof sql>
+) {
+  return sql`exists (select 1 from users outlet_scope_user
+    where outlet_scope_user.id=${userId} and outlet_scope_user.status='active'
+    and (outlet_scope_user.role in ('owner','admin','sales_force')
+      or (outlet_scope_user.role='supervisor' and exists (
+        select 1 from visits supervisor_outlet_visit
+        where supervisor_outlet_visit.outlet_id=${outlet}
+          and ${operationalScope(userId, sql`supervisor_outlet_visit.sales_force_id`)}))))`;
+}
 
 // Resolve current roles and assignments in the data query, not a session snapshot.
 // The column must be the operational owner/reporter, never a caller filter.

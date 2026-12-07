@@ -21,7 +21,7 @@ import {
   type TrustedIdentity,
 } from "./operations.ts";
 import { outletManagementRoutes } from "./outlet-management.ts";
-import { operationalScope } from "./read-scope.ts";
+import { operationalScope, outletDirectoryScope } from "./read-scope.ts";
 import { toStockReport } from "./records.ts";
 import { salesForceManagementRoutes } from "./sales-force-management.ts";
 import { operationalSummary } from "./summary.ts";
@@ -225,8 +225,8 @@ export function createApp(
     const rows = await createDb(businessDatabase(c)).query.outlets.findMany({
       ...page(c),
       columns: { id: true, name: true },
-      where: () =>
-        webDemoCatalogScope(c.get("account").id, demoOutletPredicate()),
+      where: (table) =>
+        sql`${webDemoCatalogScope(c.get("account").id, demoOutletPredicate())} and ${outletDirectoryScope(c.get("account").id, table.id)}`,
       orderBy: (table, { asc }) => [asc(table.id)],
     });
     return c.json(rows);

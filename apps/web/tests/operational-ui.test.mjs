@@ -79,7 +79,7 @@ async function load(entry) {
             loader: "jsx",
             contents:
               path === "session"
-                ? `export class SessionChangedError extends Error{};export const accountCacheKey=()=>globalThis.operationalUI.scope;export const api=(...a)=>globalThis.operationalUI.api(...a);export const useAccount=()=>globalThis.operationalUI.account;`
+                ? `export class SessionExpiredError extends Error{};export class SessionChangedError extends Error{};export const accountCacheKey=()=>globalThis.operationalUI.scope;export const api=(...a)=>globalThis.operationalUI.api(...a);export const useAccount=()=>globalThis.operationalUI.account;export const currentAccount=useAccount;export class ApiError extends Error {}`
                 : `import{createElement}from'react';export const useSearch=()=>globalThis.operationalUI.committedSearch??globalThis.operationalUI.search;export const useLoaderData=()=>globalThis.operationalUI.data;export const useRouterState=(o)=>o.select({isLoading:!!globalThis.operationalUI.loading,location:{search:globalThis.operationalUI.search}});export const useNavigate=()=>async(v)=>{if(typeof v.search==='function')v={...v,search:v.search(globalThis.operationalUI.search)};globalThis.operationalUI.search=v.search;globalThis.operationalUI.navigate.push(v)};export const useRouter=()=>({invalidate:async()=>{globalThis.operationalUI.invalidations=(globalThis.operationalUI.invalidations??0)+1}});export const Link=({to,params,search,children,...props})=>createElement('a',{...props,href:to.replace('$outletId',params?.outletId??'').replace('$visitId',params?.visitId??'')+'?'+new URLSearchParams(search)},children);`,
           }));
         },
@@ -107,6 +107,24 @@ const { SchedulesPage, SchedulesPending } = await load(
 );
 const { OperationalError } = await load(
   "../src/components/operational-state.tsx"
+);
+const { VisitsPage } = await load(
+  "../src/features/visits/pages/visits-page.tsx"
+);
+const { validateVisitSearch } = await load(
+  "../src/features/visits/lib/filter-visits.ts"
+);
+const { loadVisits, visitFilterQuery } = await load(
+  "../src/features/visits/lib/visit-reads.ts"
+);
+const { loadOutletDirectory, loadOutletDetail } = await load(
+  "../src/features/outlets/lib/outlet-data.ts"
+);
+const { OutletsPage } = await load(
+  "../src/features/outlets/pages/outlets-page.tsx"
+);
+const { OutletDetailPage } = await load(
+  "../src/features/outlets/pages/outlet-detail-page.tsx"
 );
 const { navigationFor, navigationActive } = await load(
   "../src/app/components/navigation.ts"
@@ -543,7 +561,17 @@ test("SF agenda shows day counts/progress, pending and repeat-report actions, an
       .getAttribute("aria-valuenow"),
     "50"
   );
-  assert.match(view.container.textContent, /2 outlet/);
+  const targetCard = [
+    ...view.container.querySelectorAll('[data-slot="card"]'),
+  ].find(
+    (card) =>
+      card.querySelector('[data-slot="card-description"]')?.textContent ===
+      "Outlet terjadwal"
+  );
+  assert.equal(
+    targetCard.querySelector('[data-slot="card-title"]').textContent,
+    "2"
+  );
   assert.ok(
     [...view.container.querySelectorAll("a")].some(
       (a) => a.getAttribute("href") === "/visits/new?outlet=outlet-a"
@@ -750,7 +778,17 @@ test("SF table uses exact server-wide summaries while rendering only the current
       .getAttribute("aria-valuenow"),
     "40"
   );
-  assert.match(view.container.textContent, /125 outlet/);
+  const targetCard = [
+    ...view.container.querySelectorAll('[data-slot="card"]'),
+  ].find(
+    (card) =>
+      card.querySelector('[data-slot="card-description"]')?.textContent ===
+      "Outlet terjadwal"
+  );
+  assert.equal(
+    targetCard.querySelector('[data-slot="card-title"]').textContent,
+    "125"
+  );
   assert.equal(view.container.querySelectorAll("table").length, 1);
   assert.equal(view.container.querySelectorAll("tbody tr").length, 1);
   assert.equal(
@@ -987,6 +1025,437 @@ test("API recovery retains its retry action after the page-level reload button i
   const view = await mount(OperationalError);
   await click(button(view.container, "Coba lagi"));
   assert.equal(fixture.invalidations, 1);
+  await view.dispose();
+});
+
+const listVisit = (id = "visit-1") => ({
+  id,
+  outletId: "0000123",
+  salesForceId: "SF001",
+  outlet: { id: "0000123", name: "Outlet Contoh" },
+  member: { id: "SF001", name: "Budi" },
+  visitedAt: "2026-11-02T03:00:00Z",
+  digiposBalance: 1000,
+  reportingYear: 2026,
+  reportingMonth: 11,
+  reportingWeek: 2,
+  totalPurchase: 1000000,
+  submissionChannel: "web",
+  stockReportCount: 3,
+});
+const listData = (items = [listVisit()]) => ({
+  scope: fixture.scope,
+  offset: 25,
+  total: 125,
+  items,
+  members: { items: [], total: 0 },
+  outlets: { items: [], total: 0 },
+});
+function listSetup() {
+  fixture.scope = "real:visit-list";
+  fixture.account = { role: "admin" };
+  fixture.loading = false;
+  fixture.search = validateVisitSearch({ offset: "25" });
+  fixture.data = listData();
+  fixture.navigate = [];
+  fixture.api = async () => ({ items: [], total: 0 });
+}
+
+test("Visit List preserves all nine columns and cells in one contained responsive table for every role/realm", async () => {
+  for (const role of ["owner", "admin", "supervisor", "sales_force"])
+    for (const demo of [false, true]) {
+      listSetup();
+      fixture.account = {
+        role,
+        ...(demo ? { demo: { writable: false } } : {}),
+      };
+      fixture.data = listData([
+        listVisit(),
+        {
+          ...listVisit("legacy"),
+          digiposBalance: undefined,
+          totalPurchase: undefined,
+          reportingWeek: undefined,
+          reportingMonth: undefined,
+          reportingYear: undefined,
+          stockReportCount: 0,
+        },
+      ]);
+      const view = await mount(VisitsPage);
+      assert.equal(view.container.querySelectorAll("table").length, 1);
+      assert.deepEqual(
+        [...view.container.querySelectorAll("th")].map((th) => th.textContent),
+        [
+          "Outlet",
+          "Sales Force",
+          "Waktu kunjungan",
+          "Saldo Digipos",
+          "Periode",
+          "Total Belanja",
+          "Kanal pelaporan",
+          "Laporan stok",
+          "Detail",
+        ]
+      );
+      const cells = [
+        ...view.container.querySelector("tbody tr").querySelectorAll("td"),
+      ];
+      assert.match(cells[0].textContent, /Outlet Contoh.*0000123/);
+      assert.equal(cells[1].textContent, "Budi");
+      assert.match(cells[3].textContent, /1\.000/);
+      assert.equal(cells[4].textContent, "Minggu ke-2 · 11/2026");
+      assert.match(cells[5].textContent, /1\.000\.000/);
+      assert.match(cells[6].textContent, /Dashboard Web/);
+      assert.match(cells[7].textContent, /3 laporan/);
+      assert.equal(view.container.querySelectorAll("th button").length, 8);
+      assert.equal(
+        [...view.container.querySelectorAll("th")]
+          .at(-1)
+          .querySelector("button"),
+        null
+      );
+      assert.doesNotMatch(
+        view.container.querySelector("tbody").textContent,
+        /undefined|NaN/
+      );
+      assert.match(
+        view.container.querySelector('[data-slot="table-container"]').className,
+        /overflow-x-auto/
+      );
+      assert.ok(
+        view.container.querySelector('[data-testid="visit-table-wrapper"]')
+      );
+      assert.equal(
+        view.container.querySelectorAll("tbody [data-slot='card']").length,
+        0
+      );
+      assert.equal(
+        view.container
+          .querySelector('[aria-label="Lihat kunjungan visit-1"]')
+          .getAttribute("href")
+          .includes("sort=visitedAt"),
+        true
+      );
+      assert.equal(
+        !!view.container.querySelector("#member"),
+        role !== "sales_force"
+      );
+      await view.dispose();
+    }
+});
+
+test("Visit List sorts toggle globally requested state, preserve filters/detail links and reset to newest first", async () => {
+  listSetup();
+  fixture.search = validateVisitSearch({
+    offset: "25",
+    dateFrom: "2026-11-01",
+    reportingWeek: "2",
+  });
+  const view = await mount(VisitsPage);
+  assert.equal(
+    [...view.container.querySelectorAll("th")]
+      .find((th) => th.textContent === "Waktu kunjungan")
+      .getAttribute("aria-sort"),
+    "descending"
+  );
+  for (const [label, field] of [
+    ["Outlet", "outletName"],
+    ["Sales Force", "salesForceName"],
+    ["Waktu kunjungan", "visitedAt"],
+    ["Saldo Digipos", "digiposBalance"],
+    ["Periode", "reportingPeriod"],
+    ["Total Belanja", "totalPurchase"],
+    ["Kanal pelaporan", "submissionChannel"],
+    ["Laporan stok", "stockReportCount"],
+  ]) {
+    fixture.search = validateVisitSearch({
+      ...fixture.search,
+      sort: field === "visitedAt" ? "outletName" : "visitedAt",
+      offset: "25",
+    });
+    await act(async () => view.root.render(h(VisitsPage)));
+    const header = [...view.container.querySelectorAll("th")]
+      .find((th) => th.textContent === label)
+      .querySelector("button");
+    await click(header);
+    assert.equal(fixture.search.sort, field);
+    assert.equal(fixture.search.direction, "asc");
+    assert.equal(fixture.search.offset, "");
+    assert.equal(fixture.search.dateFrom, "2026-11-01");
+    await click(header);
+    assert.equal(fixture.search.direction, "desc");
+  }
+  await act(async () => view.root.render(h(VisitsPage)));
+  assert.equal(
+    view.container.querySelectorAll('th[aria-sort="descending"]').length,
+    1
+  );
+  const href = view.container
+    .querySelector('[aria-label="Lihat kunjungan visit-1"]')
+    .getAttribute("href");
+  assert.match(href, /sort=stockReportCount/);
+  assert.match(href, /reportingWeek=2/);
+  await click(button(view.container, "Hapus filter"));
+  assert.equal(validateVisitSearch(fixture.search).sort, "visitedAt");
+  assert.equal(validateVisitSearch(fixture.search).direction, "desc");
+  await view.dispose();
+});
+
+test("Visit numbered pages keep 25 rows, actual ranges, filters and sort, with bounded empty navigation", async () => {
+  listSetup();
+  fixture.search = validateVisitSearch({
+    offset: "25",
+    q: "needle",
+    sort: "totalPurchase",
+    direction: "asc",
+  });
+  fixture.data = listData(
+    Array.from({ length: 25 }, (_, i) => listVisit(`v${i}`))
+  );
+  const view = await mount(VisitsPage);
+  assert.match(
+    view.container.textContent,
+    /Menampilkan 26–50 dari 125 kunjungan/
+  );
+  assert.equal(
+    view.container.querySelector('[aria-current="page"]').textContent,
+    "2"
+  );
+  await click(view.container.querySelector('[aria-label="Halaman 5"]'));
+  assert.equal(fixture.search.offset, "100");
+  assert.equal(fixture.search.q, "needle");
+  assert.equal(fixture.search.sort, "totalPurchase");
+  fixture.data = { ...listData([]), offset: 0, total: 0 };
+  await act(async () => view.root.render(h(VisitsPage)));
+  assert.match(view.container.textContent, /Menampilkan 0–0 dari 0 kunjungan/);
+  assert.equal(
+    view.container.querySelector('[aria-label="Halaman sebelumnya"]').disabled,
+    true
+  );
+  assert.equal(
+    view.container.querySelector('[aria-label="Halaman berikutnya"]').disabled,
+    true
+  );
+  await view.dispose();
+});
+
+test("Visit loader separates export filters, normalizes/clamps offsets and rejects stale scope or aborted responses", async () => {
+  listSetup();
+  const queryFilters = validateVisitSearch({
+      offset: "100",
+      q: "needle",
+      sort: "stockReportCount",
+      direction: "asc",
+    }),
+    calls = [];
+  fixture.api = async (path, init) => {
+    calls.push({ path, init });
+    if (!path.startsWith("/visits?")) return { items: [], total: 0 };
+    const offset = new URL(path, "http://localhost").searchParams.get("offset");
+    return { items: offset === "25" ? [listVisit()] : [], total: 30 };
+  };
+  assert.equal(validateVisitSearch({ offset: 25 }).offset, "25");
+  assert.equal(validateVisitSearch({ offset: -1 }).offset, "");
+  assert.equal(validateVisitSearch({ offset: 1.5 }).offset, "");
+  assert.equal(validateVisitSearch({ offset: 100001 }).offset, "");
+  const signal = new AbortController().signal,
+    data = await loadVisits(queryFilters, signal);
+  assert.equal(data.offset, 25);
+  assert.equal(data.scope, fixture.scope);
+  assert.equal(calls.filter((c) => c.path.startsWith("/visits?")).length, 2);
+  assert.ok(calls.every((c) => c.init.signal === signal));
+  const query = new URL(calls[0].path, "http://localhost").searchParams;
+  assert.equal(query.get("sort"), "stockReportCount");
+  assert.equal(query.get("limit"), "25");
+  calls.length = 0;
+  const normalized = await loadVisits(
+    { ...queryFilters, offset: "26" },
+    signal
+  );
+  assert.equal(normalized.offset, 25);
+  assert.equal(calls.filter((c) => c.path.startsWith("/visits?")).length, 1);
+  const exported = visitFilterQuery(queryFilters);
+  assert.equal(exported.get("q"), "needle");
+  for (const key of ["sort", "direction", "offset", "view", "limit"])
+    assert.equal(exported.has(key), false);
+  fixture.api = async () => {
+    fixture.scope = "demo:changed";
+    return { items: [], total: 0 };
+  };
+  await assert.rejects(loadVisits(queryFilters), /Akun berubah/);
+  fixture.api = async () => ({ items: [], total: 0 });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(loadVisits(queryFilters, controller.signal), {
+    name: "AbortError",
+  });
+});
+
+test("Visit slow search echoes requested URL without losing newer drafts, and scope/loading suppress stale rows", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => {
+    delete fixture.committedSearch;
+    fixture.loading = false;
+  });
+  listSetup();
+  fixture.committedSearch = { ...fixture.search };
+  const view = await mount(VisitsPage),
+    search = view.container.querySelector("#visit-search");
+  await input(search, "first");
+  await act(async () => t.mock.timers.tick(300));
+  await act(async () => view.root.render(h(VisitsPage)));
+  await input(search, "latest");
+  await act(async () => t.mock.timers.tick(300));
+  assert.equal(fixture.search.q, "latest");
+  assert.equal(fixture.search.offset, "");
+  fixture.loading = true;
+  await act(async () => view.root.render(h(VisitsPage)));
+  assert.doesNotMatch(
+    view.container.querySelector("tbody").textContent,
+    /Outlet Contoh/
+  );
+  assert.match(
+    view.container.querySelector("tbody").textContent,
+    /Memuat kunjungan/
+  );
+  fixture.scope = "other:account";
+  await act(async () => view.root.render(h(VisitsPage)));
+  assert.doesNotMatch(view.container.textContent, /Outlet Contoh|Budi/);
+  await view.dispose();
+});
+
+test("outlet loaders retain server filtering, Sales Force own mode, cancellation and account-scoped results", async () => {
+  fixture.scope = "real:supervisor-a";
+  fixture.account = { role: "supervisor" };
+  const requests = [];
+  const controller = new AbortController();
+  fixture.api = async (path, options) => {
+    requests.push({ path, options });
+    return { items: [{ id: "o1", name: "Authorized outlet" }], total: 1 };
+  };
+  const data = await loadOutletDirectory("  Outlet  ", 25, controller.signal);
+  assert.equal(data.scope, fixture.scope);
+  assert.equal(data.total, 1);
+  assert.equal(data.items[0].id, "o1");
+  const query = new URL(requests[0].path, "http://localhost").searchParams;
+  assert.equal(query.get("q"), "Outlet");
+  assert.equal(query.get("offset"), "25");
+  assert.equal(
+    query.get("assigned"),
+    null,
+    "Supervisor scope must be mandatory at the server"
+  );
+  assert.equal(requests[0].options.signal, controller.signal);
+  fixture.account = { role: "sales_force" };
+  await loadOutletDirectory("", 0);
+  assert.equal(
+    new URL(requests[1].path, "http://localhost").searchParams.get("assigned"),
+    "own"
+  );
+  controller.abort();
+  const before = requests.length;
+  await assert.rejects(loadOutletDirectory("", 0, controller.signal), {
+    name: "AbortError",
+  });
+  assert.equal(requests.length, before);
+});
+
+test("outlet loaders reject stale account responses, including detail history and cancelled bodies", async () => {
+  fixture.account = { role: "supervisor" };
+  fixture.scope = "real:supervisor-a";
+  fixture.api = async () => {
+    fixture.scope = "real:supervisor-b";
+    return { items: [{ id: "private", name: "Private A" }], total: 1 };
+  };
+  await assert.rejects(loadOutletDirectory("", 0), /Akun berubah/);
+  fixture.scope = "real:supervisor-a";
+  const requests = [];
+  fixture.api = async (path) => {
+    requests.push(path);
+    fixture.scope = "demo:supervisor-a";
+    return { id: "private", name: "Private Real" };
+  };
+  await assert.rejects(loadOutletDetail("private", 0, 0), /Akun berubah/);
+  assert.equal(
+    requests.length,
+    1,
+    "do not load history after account changes during detail read"
+  );
+  fixture.scope = "real:supervisor-a";
+  fixture.api = async (path) => {
+    if (path.startsWith("/outlets/"))
+      return { id: "private", name: "Private A" };
+    fixture.scope = "real:supervisor-b";
+    return { items: [], total: 0 };
+  };
+  await assert.rejects(loadOutletDetail("private", 0, 0), /Akun berubah/);
+  const controller = new AbortController();
+  fixture.api = async () => {
+    controller.abort();
+    return { items: [], total: 0 };
+  };
+  await assert.rejects(loadOutletDirectory("", 0, controller.signal), {
+    name: "AbortError",
+  });
+});
+
+test("Supervisor directory explains scope, retains server totals/navigation/search and hides cached account rows", async () => {
+  fixture.account = { role: "supervisor" };
+  fixture.scope = "real:supervisor-a";
+  fixture.search = { q: "", offset: 0 };
+  delete fixture.committedSearch;
+  fixture.navigate = [];
+  fixture.data = {
+    scope: fixture.scope,
+    items: [{ id: "private", name: "Private Team A", businessId: "0001" }],
+    total: 31,
+  };
+  const view = await mount(OutletsPage);
+  assert.match(
+    view.container.textContent,
+    /Daftar outlet yang pernah dikunjungi oleh Sales Force dalam pengawasan Anda/
+  );
+  assert.match(view.container.textContent, /31/);
+  assert.ok(view.container.querySelector('a[href^="/outlets/private"]'));
+  assert.doesNotMatch(view.container.textContent, /Tambah Outlet/);
+  await input(
+    view.container.querySelector("#outlet-search"),
+    "authorized query"
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 360));
+  });
+  assert.deepEqual(fixture.navigate.at(-1).search, {
+    q: "authorized query",
+    offset: 0,
+  });
+  fixture.scope = "real:supervisor-b";
+  await act(async () => view.root.render(h(OutletsPage)));
+  assert.doesNotMatch(view.container.textContent, /Private Team A|0001|31/);
+  assert.match(
+    view.container.querySelector('[role="status"]').textContent,
+    /Memuat data operasional/
+  );
+  await view.dispose();
+});
+
+test("outlet detail does not render another account's cached metadata or histories", async () => {
+  fixture.scope = "real:supervisor-b";
+  fixture.account = { role: "supervisor" };
+  fixture.data = {
+    scope: "real:supervisor-a",
+    outlet: { id: "private", name: "Private Team A", noRs: "secret-rs" },
+    managed: null,
+    visits: { items: [], total: 0 },
+    stockReports: { items: [], total: 0 },
+  };
+  fixture.search = { visitOffset: 0, reportOffset: 0 };
+  const view = await mount(OutletDetailPage);
+  assert.doesNotMatch(view.container.textContent, /Private Team A|secret-rs/);
+  assert.match(
+    view.container.querySelector('[role="status"]').textContent,
+    /Memuat data operasional/
+  );
   await view.dispose();
 });
 

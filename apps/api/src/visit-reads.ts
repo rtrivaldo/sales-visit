@@ -1,4 +1,7 @@
-import { scheduleTableQuerySchema } from "@sales-visit/contracts";
+import {
+  scheduleTableQuerySchema,
+  visitListSortSchema,
+} from "@sales-visit/contracts";
 import { createDb, sql, visits } from "@sales-visit/db";
 import type { Context } from "hono";
 
@@ -24,6 +27,7 @@ export function validReadQuery(c: Context<WebEnv>) {
     path === "/visits" || path === "/visits/export.xlsx"
       ? [
           ...paging,
+          ...(path === "/visits" ? ["sort", "direction"] : []),
           "salesForceId",
           "outletId",
           "channel",
@@ -59,6 +63,8 @@ export function validReadQuery(c: Context<WebEnv>) {
               : path.startsWith("/visits/")
                 ? ["include", "stockPage"]
                 : [];
+  if (path === "/visits" && !visitListSortSchema.safeParse(query).success)
+    return false;
   if (
     query.unlinked !== undefined &&
     (query.unlinked !== "true" || query.visitId)
@@ -179,20 +185,51 @@ export async function listVisits(c: Context<WebEnv>) {
   const db = createDb(businessDatabase(c));
   const q = c.req.query();
   const { where, reportScope } = visitQueryScope(c.get("account").id, q);
+  const sorting = visitListSortSchema.parse(q);
+  // Reuse the exact authorized aggregation displayed in each row. No per-row
+  // HTTP requests and no unscoped count can influence filtering or ordering.
+  const reportCount = sql<number>`(select count(*) from stock_reports report_scope where ${reportScope})`;
   const rowsQuery = db.query.visits.findMany({
     where,
     limit: Number(q.limit ?? 100),
     offset: Number(q.offset ?? 0),
-    orderBy: (t, { desc, asc }) => [desc(t.visitedAt), asc(t.id)],
+    orderBy: (t, { desc, asc }) => {
+      const order = sorting.direction === "asc" ? asc : desc;
+      // Count is non-null and already selected by extras. Order that scoped
+      // aggregate directly instead of repeating the correlated expression.
+      if (sorting.sort === "stockReportCount")
+        return [order(sql.identifier("stock_report_count")), asc(t.id)];
+      const keys = {
+        outletName: [
+          sql`(select sort_outlet.name from outlets sort_outlet where sort_outlet.id=${t.outletId}) COLLATE NOCASE`,
+        ],
+        salesForceName: [
+          sql`(select sort_sf.name from sales_force sort_sf where sort_sf.id=${t.salesForceId}) COLLATE NOCASE`,
+        ],
+        visitedAt: [t.visitedAt],
+        digiposBalance: [t.digiposBalance],
+        reportingPeriod: [t.reportingYear, t.reportingMonth, t.reportingWeek],
+        totalPurchase: [t.totalPurchase],
+        submissionChannel: [
+          sql`case when ${t.submissionChannel}='web' then 'Dashboard Web' else 'Telegram Bot' end`,
+        ],
+      }[sorting.sort];
+      const missing = sql.join(
+        keys.map((key) => sql`${key} is null`),
+        sql` or `
+      );
+      return [
+        asc(sql`case when ${missing} then 1 else 0 end`),
+        ...keys.map((key) => order(key)),
+        asc(t.id),
+      ];
+    },
     with: {
       outlet: { columns: { id: true, name: true, businessId: true } },
       salesForce: { columns: { id: true, name: true } },
     },
     extras: {
-      stockReportCount:
-        sql<number>`(select count(*) from stock_reports report_scope where ${reportScope})`.as(
-          "stock_report_count"
-        ),
+      stockReportCount: reportCount.as("stock_report_count"),
     },
   });
   if (q.view !== "page") return c.json((await rowsQuery).map(toVisit));

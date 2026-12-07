@@ -3,7 +3,7 @@ import type { Context } from "hono";
 
 import { businessDatabase } from "./database-context.ts";
 import { demoOutletPredicate, webDemoCatalogScope } from "./demo-data.ts";
-import { operationalScope } from "./read-scope.ts";
+import { operationalScope, outletDirectoryScope } from "./read-scope.ts";
 import type { WebEnv } from "./web-auth.ts";
 
 export async function catalogPage(
@@ -17,7 +17,7 @@ export async function catalogPage(
     kind === "salesForce"
       ? sql`${operationalScope(c.get("account").id, salesForce.id)} and ${webDemoCatalogScope(c.get("account").id, "sales_force.demo_only = 1")}`
       : kind === "outlets"
-        ? webDemoCatalogScope(c.get("account").id, demoOutletPredicate())
+        ? sql`${webDemoCatalogScope(c.get("account").id, demoOutletPredicate())} and ${outletDirectoryScope(c.get("account").id, outlets.id)}`
         : sql`1 = 1`;
   const scope =
     kind === "outlets" && c.req.query("assigned") === "own"
@@ -52,7 +52,8 @@ export async function outletDetail(c: Context<WebEnv>) {
     where: (t, { eq, and }) =>
       and(
         eq(t.id, c.req.param("id")!),
-        webDemoCatalogScope(c.get("account").id, demoOutletPredicate())
+        webDemoCatalogScope(c.get("account").id, demoOutletPredicate()),
+        outletDirectoryScope(c.get("account").id, t.id)
       ),
   });
   if (!outlet) return c.json({ error: "Outlet not found" }, 404);

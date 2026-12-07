@@ -724,13 +724,59 @@ test("Web Outlet management in migrated disposable D1", async (t) => {
         );
         assert.equal(
           (await request("/outlets/legacy", {}, db, who)).status,
-          200
+          who === "supervisor" ? 404 : 200
         );
         const data = await (
           await request("/visits?view=page&outletId=legacy", {}, db, who)
         ).json();
         assert.equal(data.total, who === "sales" ? 1 : 0);
       }
+      assert.deepEqual(
+        await (
+          await request("/outlets?view=page", {}, db, "supervisor")
+        ).json(),
+        { items: [], total: 0 }
+      );
+      // The historical Visit grants visibility only after a current assignment.
+      await db
+        .prepare(
+          "INSERT INTO sales_force_supervisors(sales_force_id,supervisor_user_id) VALUES ('sf','supervisor')"
+        )
+        .run();
+      assert.equal(
+        (await request("/outlets/legacy", {}, db, "supervisor")).status,
+        200
+      );
+      const supervised = await (
+        await request("/outlets?view=page", {}, db, "supervisor")
+      ).json();
+      assert.equal(supervised.total, 2);
+      assert.deepEqual(supervised.items.map((row) => row.id).sort(), [
+        "legacy",
+        "visit",
+      ]);
+      assert.equal(
+        (
+          await (
+            await request(
+              "/visits?view=page&outletId=legacy",
+              {},
+              db,
+              "supervisor"
+            )
+          ).json()
+        ).total,
+        1
+      );
+      await db
+        .prepare(
+          "DELETE FROM sales_force_supervisors WHERE sales_force_id='sf'"
+        )
+        .run();
+      assert.equal(
+        (await request("/outlets/legacy", {}, db, "supervisor")).status,
+        404
+      );
       const oldCatalog = await (await request("/outlets")).json();
       assert.deepEqual(Object.keys(oldCatalog[0]).toSorted(), ["id", "name"]);
       assert.deepEqual(

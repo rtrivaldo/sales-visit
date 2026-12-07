@@ -8,6 +8,7 @@ import {
 import { useState } from "react";
 
 import { ChannelBadge } from "@/components/channel-badge";
+import { OperationalPending } from "@/components/operational-state";
 import { ReadPagination } from "@/components/read-pagination";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { useAccount } from "@/features/auth/session";
+import { accountCacheKey, useAccount } from "@/features/auth/session";
 import { StockReportCard } from "@/features/stock-reports/components/stock-report-card";
 import { formatTime } from "@/lib/formatters";
 
@@ -29,11 +30,12 @@ import { OutletOutcome } from "../management/mutation";
 export function OutletDetailPage() {
   const account = useAccount();
   const [message, setMessage] = useState("");
-  const { outlet, managed, visits, stockReports } = useLoaderData({
+  const { outlet, managed, visits, stockReports, scope } = useLoaderData({
     from: "/dashboard/outlets/$outletId",
   });
   const search = useSearch({ from: "/dashboard/outlets/$outletId" });
   const navigate = useNavigate({ from: "/outlets/$outletId" });
+  if (scope !== accountCacheKey()) return <OperationalPending />;
   const update = (key: "visitOffset" | "reportOffset", offset: number) =>
     void navigate({ search: { ...search, [key]: offset }, resetScroll: false });
   return (

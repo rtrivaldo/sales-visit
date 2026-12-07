@@ -1,13 +1,11 @@
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ArrowsDownUpIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-} from "@phosphor-icons/react";
 import type { ScheduleSort, ScheduleTablePage } from "@sales-visit/contracts";
 import { Link } from "@tanstack/react-router";
 
+import {
+  NumberedPagination,
+  ResponsiveTable,
+  SortableTableHead,
+} from "@/components/data-table-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,11 +24,7 @@ import {
 } from "@/components/ui/table";
 import { formatBusinessDate } from "@/lib/formatters";
 
-import {
-  pageNumbers,
-  scheduleDays,
-  type ScheduleRow,
-} from "../lib/schedule-data";
+import { scheduleDays, type ScheduleRow } from "../lib/schedule-data";
 
 const columns: { field: ScheduleSort; label: string; management?: boolean }[] =
   [
@@ -130,10 +124,7 @@ export function ScheduleTable({
 }) {
   const visible = columns.filter((column) => !own || !column.management);
   return (
-    <div
-      className="max-w-full min-w-0 overflow-hidden rounded-lg border [&_[data-slot=table-container]]:overscroll-x-contain"
-      data-testid="schedule-table-wrapper"
-    >
+    <ResponsiveTable testId="schedule-table-wrapper">
       <Table
         aria-label="Jadwal kunjungan; geser horizontal untuk kolom lainnya"
         aria-busy={loading}
@@ -141,38 +132,15 @@ export function ScheduleTable({
       >
         <TableHeader>
           <TableRow>
-            {visible.map(({ field, label }) => {
-              const active = field === sort,
-                Icon = !active
-                  ? ArrowsDownUpIcon
-                  : direction === "asc"
-                    ? ArrowUpIcon
-                    : ArrowDownIcon;
-              return (
-                <TableHead
-                  key={field}
-                  aria-sort={
-                    active
-                      ? direction === "asc"
-                        ? "ascending"
-                        : "descending"
-                      : "none"
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="min-h-11"
-                    aria-label={`Urutkan ${label} ${active && direction === "asc" ? "menurun" : "menaik"}`}
-                    onClick={() => onSort(field)}
-                  >
-                    {label}
-                    <Icon data-icon="inline-end" aria-hidden="true" />
-                  </Button>
-                </TableHead>
-              );
-            })}
+            {visible.map(({ field, label }) => (
+              <SortableTableHead
+                key={field}
+                label={label}
+                active={field === sort}
+                direction={direction}
+                onSort={() => onSort(field)}
+              />
+            ))}
             <TableHead>Laporan</TableHead>
           </TableRow>
         </TableHeader>
@@ -207,7 +175,7 @@ export function ScheduleTable({
           )}
         </TableBody>
       </Table>
-    </div>
+    </ResponsiveTable>
   );
 }
 
@@ -218,66 +186,15 @@ export function SchedulePagination({
   data: Pick<ScheduleTablePage, "page" | "pageSize" | "total" | "items">;
   onPage: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
-  const start = data.total ? (data.page - 1) * data.pageSize + 1 : 0;
-  const end = data.total ? start + data.items.length - 1 : 0;
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <p role="status" className="text-muted-foreground text-sm">
-        Menampilkan {start.toLocaleString("id-ID")}–
-        {end.toLocaleString("id-ID")} dari {data.total.toLocaleString("id-ID")}{" "}
-        jadwal
-      </p>
-      <nav
-        aria-label="Halaman jadwal"
-        className="flex flex-wrap items-center gap-1"
-      >
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="outline"
-          className="min-h-9 min-w-9"
-          aria-label="Halaman sebelumnya"
-          disabled={data.page === 1}
-          onClick={() => onPage(data.page - 1)}
-        >
-          <CaretLeftIcon aria-hidden="true" />
-        </Button>
-        {pageNumbers(data.page, pages).map((number, index) =>
-          number === "ellipsis" ? (
-            <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1">
-              …
-            </span>
-          ) : (
-            <Button
-              type="button"
-              key={number}
-              size="icon-sm"
-              className="min-h-9 min-w-9"
-              variant={number === data.page ? "default" : "outline"}
-              aria-label={`Halaman ${number}`}
-              aria-current={number === data.page ? "page" : undefined}
-              onClick={() => {
-                if (number !== data.page) onPage(number);
-              }}
-              disabled={data.total === 0}
-            >
-              {number}
-            </Button>
-          )
-        )}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="outline"
-          className="min-h-9 min-w-9"
-          aria-label="Halaman berikutnya"
-          disabled={data.page >= pages}
-          onClick={() => onPage(data.page + 1)}
-        >
-          <CaretRightIcon aria-hidden="true" />
-        </Button>
-      </nav>
-    </div>
+    <NumberedPagination
+      page={data.page}
+      pageSize={data.pageSize}
+      total={data.total}
+      count={data.items.length}
+      recordLabel="jadwal"
+      navigationLabel="Halaman jadwal"
+      onPage={onPage}
+    />
   );
 }

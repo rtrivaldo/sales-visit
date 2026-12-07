@@ -325,46 +325,37 @@ export function SchedulesPage() {
           Reset filter
         </Button>
       </div>
-      {loading ? (
-        <div className="flex justify-center py-10">
-          <p role="status" className="text-muted-foreground text-sm">
-            Memuat jadwal…
-          </p>
-        </div>
-      ) : (
-        <>
-          <ScheduleTable
-            rows={page.items}
-            own={own}
-            sort={search.sort}
-            direction={search.direction}
-            loading={loading}
-            onSort={(sort) =>
-              void navigate({
-                search: (previous) => ({
-                  ...previous,
-                  sort,
-                  direction:
-                    previous.sort === sort && previous.direction === "asc"
-                      ? "desc"
-                      : "asc",
-                  page: 1,
-                }),
-                resetScroll: false,
-              })
-            }
-          />
-          <SchedulePagination
-            data={page}
-            onPage={(number) =>
-              void navigate({
-                search: (previous) => ({ ...previous, page: number }),
-                resetScroll: false,
-              })
-            }
-          />
-        </>
-      )}
+
+      <ScheduleTable
+        rows={page.items}
+        own={own}
+        sort={search.sort}
+        direction={search.direction}
+        loading={loading}
+        onSort={(sort) =>
+          void navigate({
+            search: (previous) => ({
+              ...previous,
+              sort,
+              direction:
+                previous.sort === sort && previous.direction === "asc"
+                  ? "desc"
+                  : "asc",
+              page: 1,
+            }),
+            resetScroll: false,
+          })
+        }
+      />
+      <SchedulePagination
+        data={page}
+        onPage={(number) =>
+          void navigate({
+            search: (previous) => ({ ...previous, page: number }),
+            resetScroll: false,
+          })
+        }
+      />
     </section>
   );
 }

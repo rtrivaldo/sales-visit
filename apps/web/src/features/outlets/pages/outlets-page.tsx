@@ -8,6 +8,7 @@ import {
 import { useState } from "react";
 
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
+import { OperationalPending } from "@/components/operational-state";
 import { ReadPagination } from "@/components/read-pagination";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAccount } from "@/features/auth/session";
+import { accountCacheKey, useAccount } from "@/features/auth/session";
 
 import { OutletEditor } from "../management/editor";
 import { OutletOutcome } from "../management/mutation";
@@ -38,6 +39,7 @@ export function OutletsPage() {
   const data = useLoaderData({ from: "/dashboard/outlets" });
   const { q, offset } = useSearch({ from: "/dashboard/outlets" });
   const navigate = useNavigate({ from: "/outlets" });
+  if (data.scope !== accountCacheKey()) return <OperationalPending />;
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -51,7 +53,9 @@ export function OutletsPage() {
         <p className="text-muted-foreground text-sm">
           {account?.role === "sales_force"
             ? "Outlet terjadwal atau pernah Anda laporkan, beserta riwayat milik Anda."
-            : "Master Outlet dan riwayat operasional sesuai akses Anda."}
+            : account?.role === "supervisor"
+              ? "Daftar outlet yang pernah dikunjungi oleh Sales Force dalam pengawasan Anda."
+              : "Master Outlet dan riwayat operasional sesuai akses Anda."}
         </p>
       </div>
       {isAdministrator(account?.role) && (

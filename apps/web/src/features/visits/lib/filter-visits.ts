@@ -1,4 +1,8 @@
+import { visitListSortSchema, type VisitSort } from "@sales-visit/contracts";
+
 export type VisitFilters = {
+  sort: VisitSort;
+  direction: "asc" | "desc";
   q: string;
   channel: string;
   member: string;
@@ -14,11 +18,20 @@ export type VisitFilters = {
 };
 
 export function validateVisitSearch(
-  search: Partial<VisitFilters>
+  search: Record<string, unknown>
 ): VisitFilters {
   const text = (key: keyof VisitFilters) =>
     typeof search[key] === "string" ? search[key] : "";
+  const offset =
+    typeof search.offset === "number" && Number.isInteger(search.offset)
+      ? String(search.offset)
+      : text("offset");
   return {
+    sort:
+      visitListSortSchema.shape.sort.safeParse(search.sort).data ?? "visitedAt",
+    direction:
+      visitListSortSchema.shape.direction.safeParse(search.direction).data ??
+      "desc",
     q: text("q").slice(0, 200),
     reportingWeek: /^[1-4]$/.test(text("reportingWeek"))
       ? text("reportingWeek")
@@ -40,9 +53,6 @@ export function validateVisitSearch(
       ? text("dateFrom")
       : "",
     dateTo: /^\d{4}-\d{2}-\d{2}$/.test(text("dateTo")) ? text("dateTo") : "",
-    offset:
-      /^\d{1,6}$/.test(text("offset")) && Number(text("offset")) <= 100000
-        ? text("offset")
-        : "",
+    offset: /^\d{1,6}$/.test(offset) && Number(offset) <= 100000 ? offset : "",
   };
 }

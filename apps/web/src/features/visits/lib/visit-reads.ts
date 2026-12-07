@@ -4,8 +4,14 @@ import type {
   VisitDetail,
   VisitListItem,
 } from "@sales-visit/contracts";
+import { VISIT_PAGE_SIZE } from "@sales-visit/contracts";
 
-import { api, currentAccount } from "@/features/auth/session";
+import {
+  api,
+  currentAccount,
+  accountCacheKey,
+  SessionChangedError,
+} from "@/features/auth/session";
 
 import type { VisitFilters } from "./filter-visits";
 
@@ -27,13 +33,27 @@ export function visitFilterQuery(filters: VisitFilters) {
     if (value) query.set(key, value);
   return query;
 }
-export async function loadVisits(filters: VisitFilters) {
+export async function loadVisits(
+  filters: VisitFilters,
+  signal = new AbortController().signal
+) {
+  const scope = accountCacheKey();
+  const check = () => {
+    signal.throwIfAborted();
+    if (scope !== accountCacheKey())
+      throw new SessionChangedError("Akun berubah; kunjungan lama diabaikan.");
+  };
+  check();
+  let offset =
+    Math.floor(Number(filters.offset || 0) / VISIT_PAGE_SIZE) * VISIT_PAGE_SIZE;
   const query = visitFilterQuery(filters);
   query.set("view", "page");
-  query.set("limit", "25");
-  query.set("offset", filters.offset || "0");
+  query.set("limit", String(VISIT_PAGE_SIZE));
+  query.set("offset", String(offset));
+  query.set("sort", filters.sort);
+  query.set("direction", filters.direction);
   const [page, members, outlets] = await Promise.all([
-    api<ReadPage<VisitListItem>>(`/visits?${query}`),
+    api<ReadPage<VisitListItem>>(`/visits?${query}`, { signal }),
     currentAccount()?.role === "sales_force"
       ? Promise.resolve({
           items: [
@@ -44,10 +64,25 @@ export async function loadVisits(filters: VisitFilters) {
           ],
           total: 1,
         })
-      : api<ReadPage<Reference>>("/sales-force?view=page&limit=100"),
-    api<ReadPage<Reference>>("/outlets?view=page&limit=100"),
+      : api<ReadPage<Reference>>("/sales-force?view=page&limit=100", {
+          signal,
+        }),
+    api<ReadPage<Reference>>("/outlets?view=page&limit=100", { signal }),
   ]);
-  return { ...page, members, outlets };
+  check();
+  let result = page,
+    attempts = 0;
+  while (offset > 0 && offset >= result.total) {
+    offset = result.total
+      ? Math.floor((result.total - 1) / VISIT_PAGE_SIZE) * VISIT_PAGE_SIZE
+      : 0;
+    if (!result.total) break;
+    if (attempts++ >= 2) throw new Error("Data kunjungan berubah. Coba lagi.");
+    query.set("offset", String(offset));
+    result = await api<ReadPage<VisitListItem>>(`/visits?${query}`, { signal });
+    check();
+  }
+  return { ...result, members, outlets, offset, scope };
 }
 export const loadVisit = (id: string) =>
   api<VisitDetail>(
