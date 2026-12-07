@@ -148,7 +148,8 @@ export async function loadOutletDirectory(
   signal = new AbortController().signal
 ) {
   const { scope, check } = readScope(signal),
-    query = queryValues(filters);
+    query = queryValues(outletDirectoryQuerySchema.parse(filters));
+
   query.set("view", "directory");
   const [page, options] = await Promise.all([
     api<OutletDirectoryPage>(`/outlets?${query}`, { signal }),
