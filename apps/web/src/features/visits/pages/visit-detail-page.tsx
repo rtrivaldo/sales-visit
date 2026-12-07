@@ -11,12 +11,23 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import {
+  detailSearch,
+  type OutletDetailSearch,
+} from "@/features/outlets/lib/outlet-data";
 import { ReportHistory } from "@/features/stock-reports/components/report-history";
 import { formatTime } from "@/lib/formatters";
 
 export function VisitDetailPage() {
   const visit = useLoaderData({ from: "/dashboard/visits/$visitId" }),
     filters = useSearch({ from: "/dashboard/visits/$visitId" });
+  let origin: OutletDetailSearch | null = null;
+  try {
+    if (filters.outletReturn)
+      origin = detailSearch(JSON.parse(filters.outletReturn));
+  } catch {
+    /* malformed legacy context: return to Visits */
+  }
   const outlet = visit.outlet ?? { id: visit.outletId, name: visit.outletId },
     member = visit.member ?? {
       id: visit.salesForceId,
@@ -31,10 +42,20 @@ export function VisitDetailPage() {
         nativeButton={false}
         variant="ghost"
         size="sm"
-        render={<Link to="/visits" search={filters} />}
+        render={
+          origin ? (
+            <Link
+              to="/outlets/$outletId"
+              params={{ outletId: visit.outletId }}
+              search={origin}
+            />
+          ) : (
+            <Link to="/visits" search={filters} />
+          )
+        }
       >
         <ArrowLeftIcon data-icon="inline-start" />
-        Kembali ke kunjungan
+        {origin ? "Kembali ke riwayat outlet" : "Kembali ke kunjungan"}
       </Button>
       <header className="flex flex-col gap-2">
         <p className="text-muted-foreground text-xs break-all">
@@ -49,9 +70,7 @@ export function VisitDetailPage() {
         <Card>
           <CardHeader>
             <CardTitle>Informasi Outlet</CardTitle>
-            <CardDescription>
-              {visit.outlet?.businessId ?? outlet.id}
-            </CardDescription>
+            <CardDescription>{visit.outlet?.businessId || "—"}</CardDescription>
           </CardHeader>
           <CardContent>
             <Link

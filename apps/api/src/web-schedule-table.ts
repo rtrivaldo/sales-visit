@@ -16,7 +16,7 @@ import { businessClock } from "./summary.ts";
 import type { WebEnv } from "./web-auth.ts";
 
 // One date/owner predicate for row completion and weekly aggregation.
-const matchesTarget = `v.sales_force_id=t.salesForceId AND v.outlet_id=t.outletId
+export const matchesTarget = `v.sales_force_id=t.salesForceId AND v.outlet_id=t.outletId
   AND v.visited_at>=t.dayStart AND v.visited_at<t.dayStart+86400000`;
 
 const columns: Record<ScheduleSort, string> = {

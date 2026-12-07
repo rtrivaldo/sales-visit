@@ -9,6 +9,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { useAccount } from "@/features/auth/session";
+import { directoryReturn } from "@/features/outlets/lib/outlet-data";
 import { validateVisitSearch } from "@/features/visits/lib/filter-visits";
 
 import { dashboardBreadcrumb } from "./breadcrumb-config";
@@ -47,7 +48,13 @@ export function DashboardBreadcrumbs() {
                         ? { kind: list.kind }
                         : list.to === "/visits"
                           ? validateVisitSearch(location.search)
-                          : {}
+                          : list.to === "/outlets"
+                            ? directoryReturn(
+                                typeof location.search.directory === "string"
+                                  ? location.search.directory
+                                  : ""
+                              )
+                            : {}
                     }
                   />
                 }

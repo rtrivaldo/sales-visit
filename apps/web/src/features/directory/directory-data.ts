@@ -1,8 +1,4 @@
-import type {
-  ReadPage,
-  Reference,
-  NamedStockReport,
-} from "@sales-visit/contracts";
+import type { ReadPage, Reference } from "@sales-visit/contracts";
 
 import { api } from "@/features/auth/session";
 import { catalogQuery } from "@/features/outlets/lib/outlet-data";
@@ -13,16 +9,15 @@ export async function loadDirectory(
   q: string,
   offset: number
 ) {
-  const query = catalogQuery(kind === "stock-reports" ? "" : q, offset);
+  // Compatibility routes redirect before this loader; never issue a global
+  // stock-list request if a stale caller still supplies the retired kind.
   if (kind === "stock-reports")
-    return {
-      kind,
-      records: await api<ReadPage<NamedStockReport>>(`/stock-reports?${query}`),
-      references: null,
-    };
+    throw new Error(
+      "Halaman laporan stok telah dipindahkan ke riwayat outlet."
+    );
+  const query = catalogQuery(q, offset);
   return {
     kind,
     references: await api<ReadPage<Reference>>(`/${kind}?${query}`),
-    records: null,
   };
 }

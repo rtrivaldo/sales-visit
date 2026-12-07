@@ -3,6 +3,7 @@ import type { Context } from "hono";
 
 import { businessDatabase } from "./database-context.ts";
 import { demoOutletPredicate, webDemoCatalogScope } from "./demo-data.ts";
+import { outletDashboard } from "./outlet-monitoring.ts";
 import { operationalScope, outletDirectoryScope } from "./read-scope.ts";
 import type { WebEnv } from "./web-auth.ts";
 
@@ -47,6 +48,7 @@ export async function catalogPage(
 }
 
 export async function outletDetail(c: Context<WebEnv>) {
+  if (c.req.query("view") === "monitoring") return outletDashboard(c);
   const outlet = await createDb(businessDatabase(c)).query.outlets.findFirst({
     columns: { id: true, name: true, businessId: true, noRs: true },
     where: (t, { eq, and }) =>

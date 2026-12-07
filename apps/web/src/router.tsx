@@ -47,6 +47,8 @@ import {
   loadOutletDetail,
   loadOutletDirectory,
   validOffset,
+  directorySearch,
+  detailSearch,
 } from "@/features/outlets/lib/outlet-data";
 import { OutletDetailPage } from "@/features/outlets/pages/outlet-detail-page";
 import { OutletsPage } from "@/features/outlets/pages/outlets-page";
@@ -57,7 +59,7 @@ import {
   masterSearch,
 } from "@/features/sales-force-management/data";
 import { SalesForceManagementPage } from "@/features/sales-force-management/page";
-import { StockReportsPage } from "@/features/stock-reports/pages/stock-reports-page";
+import { ReportCompatibilityPage } from "@/features/stock-reports/pages/report-compatibility-page";
 import { AssignmentsPage } from "@/features/supervisor-assignments/pages/assignments-page";
 import { loadUsers, userSearch } from "@/features/user-management/data";
 import { UserManagementPage } from "@/features/user-management/page";
@@ -209,20 +211,33 @@ const stockEntryRoute = createRoute({
 const stockDetailRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/stock-reports/$reportId",
-  beforeLoad: async ({ params }) => {
+  loader: async ({ params, abortController }) => {
+    const scope = accountCacheKey(),
+      signal = abortController.signal;
     const report = await orNotFound(
       api<NamedStockReport>(
-        `/stock-reports/${encodeURIComponent(params.reportId)}`
+        `/stock-reports/${encodeURIComponent(params.reportId)}`,
+        { signal }
       )
     );
-    if (report.visitId)
-      throw redirect({
-        to: "/visits/$visitId",
-        params: { visitId: report.visitId },
-        replace: true,
-      });
-    throw redirect({ to: "/stock-reports", replace: true });
+    try {
+      await api(
+        `/outlets/${encodeURIComponent(report.outletId)}?view=monitoring&tab=visits`,
+        { signal }
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404)
+        return { report, scope };
+      throw error;
+    }
+    throw redirect({
+      to: "/outlets/$outletId",
+      params: { outletId: report.outletId },
+      search: { tab: "stock" },
+      replace: true,
+    });
   },
+  component: ReportCompatibilityPage,
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   notFoundComponent: NotFoundPage,
@@ -230,9 +245,33 @@ const stockDetailRoute = createRoute({
 const legacyStocksRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/stock-reports",
-  component: StockReportsPage,
-  pendingComponent: OperationalPending,
-  errorComponent: OperationalError,
+  validateSearch: (search: SearchSchemaInput & { outletId?: string }) => ({
+    outletId:
+      typeof search.outletId === "string" && search.outletId.length <= 256
+        ? search.outletId
+        : "",
+  }),
+  beforeLoad: async ({ search, abortController }) => {
+    if (search.outletId) {
+      try {
+        await api(
+          `/outlets/${encodeURIComponent(search.outletId)}?view=monitoring&tab=visits`,
+          { signal: abortController.signal }
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404)
+          throw redirect({ to: "/outlets", search: {}, replace: true });
+        throw error;
+      }
+      throw redirect({
+        to: "/outlets/$outletId",
+        params: { outletId: search.outletId },
+        search: { tab: "stock" },
+        replace: true,
+      });
+    }
+    throw redirect({ to: "/outlets", search: {}, replace: true });
+  },
 });
 const overviewRoute = createRoute({
   getParentRoute: () => dashboardRoute,
@@ -267,10 +306,16 @@ const detailRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/visits/$visitId",
   validateSearch: (
-    search: SearchSchemaInput & Partial<VisitFilters> & { submitted?: boolean }
+    search: SearchSchemaInput &
+      Partial<VisitFilters> & { submitted?: boolean; outletReturn?: string }
   ) => ({
     ...validateVisitSearch(search),
     submitted: search.submitted === true,
+    outletReturn:
+      typeof search.outletReturn === "string" &&
+      search.outletReturn.length <= 4096
+        ? search.outletReturn
+        : "",
   }),
   loader: ({ params }) => orNotFound(loadVisit(params.visitId)),
   pendingComponent: OperationalPending,
@@ -285,6 +330,7 @@ const directoryRoute = createRoute({
     if (search.kind === "stock-reports")
       throw redirect({
         to: "/stock-reports",
+        search: { outletId: search.outletId ?? "" },
         replace: true,
       });
     if (
@@ -296,10 +342,14 @@ const directoryRoute = createRoute({
   validateSearch: (
     search: SearchSchemaInput & {
       kind?: DirectoryKind;
+      outletId?: string;
       q?: string;
       offset?: number;
     }
   ) => ({
+    ...(typeof search.outletId === "string" && search.outletId.length <= 256
+      ? { outletId: search.outletId }
+      : {}),
     kind: (["sales-force", "products", "stock-reports"].includes(
       search.kind ?? ""
     )
@@ -354,18 +404,14 @@ const assignmentsRoute = createRoute({
 const outletsRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/outlets",
-  validateSearch: (
-    search: SearchSchemaInput & { q?: string; offset?: number }
-  ) => ({
-    q: typeof search.q === "string" ? search.q.slice(0, 200) : "",
-    offset: validOffset(search.offset),
-  }),
+  validateSearch: (search: SearchSchemaInput & Record<string, unknown>) =>
+    directorySearch(search),
   loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
   staleTime: 0,
   preloadStaleTime: 0,
   gcTime: 0,
   loader: ({ deps, abortController }) =>
-    loadOutletDirectory(deps.q, deps.offset, abortController.signal),
+    loadOutletDirectory(deps, abortController.signal),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: OutletsPage,
@@ -373,25 +419,14 @@ const outletsRoute = createRoute({
 const outletDetailRoute = createRoute({
   getParentRoute: () => dashboardRoute,
   path: "/outlets/$outletId",
-  validateSearch: (
-    search: SearchSchemaInput & { visitOffset?: number; reportOffset?: number }
-  ) => ({
-    visitOffset: validOffset(search.visitOffset),
-    reportOffset: validOffset(search.reportOffset),
-  }),
+  validateSearch: (search: SearchSchemaInput & Record<string, unknown>) =>
+    detailSearch(search),
   loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
   staleTime: 0,
   preloadStaleTime: 0,
   gcTime: 0,
   loader: ({ params, deps, abortController }) =>
-    orNotFound(
-      loadOutletDetail(
-        params.outletId,
-        deps.visitOffset,
-        deps.reportOffset,
-        abortController.signal
-      )
-    ),
+    orNotFound(loadOutletDetail(params.outletId, deps, abortController.signal)),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: OutletDetailPage,

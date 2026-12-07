@@ -49,12 +49,16 @@ export function VisitTable({
   loading,
   filtered,
   onSort,
+  outletContext = false,
+  outletReturn,
 }: {
   rows: VisitListItem[];
   filters: VisitFilters;
   loading: boolean;
   filtered: boolean;
   onSort: (field: VisitSort) => void;
+  outletContext?: boolean;
+  outletReturn?: string;
 }) {
   return (
     <ResponsiveTable testId="visit-table-wrapper">
@@ -65,16 +69,20 @@ export function VisitTable({
       >
         <TableHeader>
           <TableRow>
-            {columns.map(({ field, label, numeric }) => (
-              <SortableTableHead
-                key={field}
-                label={label}
-                numeric={numeric}
-                active={filters.sort === field}
-                direction={filters.direction}
-                onSort={() => onSort(field)}
-              />
-            ))}
+            {columns
+              .filter(
+                (column) => !outletContext || column.field !== "outletName"
+              )
+              .map(({ field, label, numeric }) => (
+                <SortableTableHead
+                  key={field}
+                  label={label}
+                  numeric={numeric}
+                  active={filters.sort === field}
+                  direction={filters.direction}
+                  onSort={() => onSort(field)}
+                />
+              ))}
             <TableHead>
               <span className="sr-only">Detail</span>
             </TableHead>
@@ -83,7 +91,7 @@ export function VisitTable({
         <TableBody>
           {loading ? (
             <TableRow>
-              <TableCell colSpan={9}>
+              <TableCell colSpan={outletContext ? 8 : 9}>
                 <p role="status" className="text-muted-foreground p-2 text-sm">
                   Memuat kunjungan…
                 </p>
@@ -102,20 +110,22 @@ export function VisitTable({
                 };
               return (
                 <TableRow key={visit.id}>
-                  <TableCell>
-                    <Link
-                      className="block max-w-64 truncate font-medium underline-offset-4 hover:underline"
-                      title={outlet.name}
-                      to="/visits/$visitId"
-                      params={{ visitId: visit.id }}
-                      search={filters}
-                    >
-                      {outlet.name}
-                    </Link>
-                    <span className="text-muted-foreground mt-1 block text-xs">
-                      {visit.outletId}
-                    </span>
-                  </TableCell>
+                  {!outletContext && (
+                    <TableCell>
+                      <Link
+                        className="block max-w-64 truncate font-medium underline-offset-4 hover:underline"
+                        title={outlet.name}
+                        to="/visits/$visitId"
+                        params={{ visitId: visit.id }}
+                        search={filters}
+                      >
+                        {outlet.name}
+                      </Link>
+                      <span className="text-muted-foreground mt-1 block text-xs">
+                        {visit.outletId}
+                      </span>
+                    </TableCell>
+                  )}
                   <TableCell>
                     <span
                       className="block max-w-56 truncate"
@@ -164,7 +174,10 @@ export function VisitTable({
                         <Link
                           to="/visits/$visitId"
                           params={{ visitId: visit.id }}
-                          search={filters}
+                          search={{
+                            ...filters,
+                            ...(outletReturn ? { outletReturn } : {}),
+                          }}
                           aria-label={`Lihat kunjungan ${visit.id}`}
                         />
                       }
@@ -177,7 +190,7 @@ export function VisitTable({
             })
           ) : (
             <TableRow>
-              <TableCell colSpan={9}>
+              <TableCell colSpan={outletContext ? 8 : 9}>
                 <Empty>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">

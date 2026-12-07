@@ -606,7 +606,29 @@ test("Sales Force master management with migrated disposable D1", async (t) => {
         [201, 409]
       );
       assert.equal(await count(), n + 1);
-      assert.equal(await outcome(operationId), "committed");
+      // Either authorized actor may win; Promise.all preserves input order,
+      // not D1 commit order. Receipts remain private to the winning actor.
+      const firstWon = responses[0].status === 201;
+      const winner = firstWon ? "admin" : "admin2";
+      const loser = firstWon ? "admin2" : "admin";
+      assert.equal(!!(await row("same-op-a")), firstWon);
+      assert.equal(!!(await row("same-op-b")), !firstWon);
+      const receipt = await request(
+        "/admin/sales-force/operations/" + operationId,
+        {},
+        db,
+        winner
+      );
+      assert.equal(receipt.status, 200);
+      assert.equal((await receipt.json()).status, "committed");
+      const deniedReceipt = await request(
+        "/admin/sales-force/operations/" + operationId,
+        {},
+        db,
+        loser
+      );
+      assert.equal(deniedReceipt.status, 403);
+      assert.deepEqual(await deniedReceipt.json(), { error: "Access denied" });
     }
   );
   await t.test(

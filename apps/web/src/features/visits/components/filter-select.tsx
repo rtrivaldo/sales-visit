@@ -14,14 +14,18 @@ export function FilterSelect({
   value,
   options,
   onChange,
+  includeAll = true,
 }: {
   id: string;
   label: string;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
+  includeAll?: boolean;
 }) {
-  const items = [{ value: "", label: "Semua" }, ...options];
+  const items = includeAll
+    ? [{ value: "", label: "Semua" }, ...options]
+    : options;
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>

@@ -38,7 +38,7 @@ export function OutletDelete({
   });
   const referenced = row.references.length > 0;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex max-w-sm flex-col items-start gap-2">
       <Dialog
         open={open}
         onOpenChange={(value) => {

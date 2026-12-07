@@ -217,7 +217,11 @@ export function WorkspacePage() {
                         {r.outlet?.name ?? r.outletId}
                       </Link>
                     ) : (
-                      <Link to="/stock-reports" className="underline">
+                      <Link
+                        to="/stock-reports/$reportId"
+                        params={{ reportId: r.id }}
+                        className="underline"
+                      >
                         {r.outlet?.name ?? r.outletId}
                       </Link>
                     )}

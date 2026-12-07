@@ -117,17 +117,21 @@ const { validateVisitSearch } = await load(
 const { loadVisits, visitFilterQuery } = await load(
   "../src/features/visits/lib/visit-reads.ts"
 );
-const { loadOutletDirectory, loadOutletDetail } = await load(
-  "../src/features/outlets/lib/outlet-data.ts"
-);
+const {
+  loadOutletDirectory,
+  loadOutletDetail,
+  directorySearch,
+  detailSearch,
+  directoryReturn,
+} = await load("../src/features/outlets/lib/outlet-data.ts");
 const { OutletsPage } = await load(
   "../src/features/outlets/pages/outlets-page.tsx"
 );
 const { OutletDetailPage } = await load(
   "../src/features/outlets/pages/outlet-detail-page.tsx"
 );
-const { StockReportsPage } = await load(
-  "../src/features/stock-reports/pages/stock-reports-page.tsx"
+const { ReportHistory } = await load(
+  "../src/features/stock-reports/components/report-history.tsx"
 );
 const { navigationFor, navigationActive } = await load(
   "../src/app/components/navigation.ts"
@@ -1359,90 +1363,112 @@ test("Visit slow search echoes requested URL without losing newer drafts, and sc
   await view.dispose();
 });
 
-test("outlet loaders retain server filtering, Sales Force own mode, cancellation and account-scoped results", async () => {
+test("outlet loaders retain server filtering, mandatory Sales Force scope, cancellation and account-scoped results", async () => {
   fixture.scope = "real:supervisor-a";
   fixture.account = { role: "supervisor" };
-  const requests = [];
-  const controller = new AbortController();
+  const requests = [],
+    controller = new AbortController();
   fixture.api = async (path, options) => {
     requests.push({ path, options });
     return { items: [{ id: "o1", name: "Authorized outlet" }], total: 1 };
   };
-  const data = await loadOutletDirectory("  Outlet  ", 25, controller.signal);
+  const data = await loadOutletDirectory(
+    directorySearch({ q: "  Outlet  ", page: 2 }),
+    controller.signal
+  );
   assert.equal(data.scope, fixture.scope);
   assert.equal(data.total, 1);
   assert.equal(data.items[0].id, "o1");
   const query = new URL(requests[0].path, "http://localhost").searchParams;
   assert.equal(query.get("q"), "Outlet");
-  assert.equal(query.get("offset"), "25");
-  assert.equal(
-    query.get("assigned"),
-    null,
-    "Supervisor scope must be mandatory at the server"
-  );
+  assert.equal(query.get("page"), "2");
+  assert.equal(query.get("view"), "directory");
+  assert.equal(query.has("supervisorId"), false);
   assert.equal(requests[0].options.signal, controller.signal);
   fixture.account = { role: "sales_force" };
-  await loadOutletDirectory("", 0);
+  requests.length = 0;
+  await loadOutletDirectory(directorySearch({}));
   assert.equal(
-    new URL(requests[1].path, "http://localhost").searchParams.get("assigned"),
-    "own"
+    requests.length,
+    1,
+    "Sales Force has no redundant member lookup; server scope is mandatory without an optional own flag"
   );
   controller.abort();
   const before = requests.length;
-  await assert.rejects(loadOutletDirectory("", 0, controller.signal), {
-    name: "AbortError",
-  });
+  await assert.rejects(
+    loadOutletDirectory(directorySearch({}), controller.signal),
+    { name: "AbortError" }
+  );
   assert.equal(requests.length, before);
 });
 
-test("outlet loaders reject stale account responses, including detail history and cancelled bodies", async () => {
+test("outlet loaders reject stale account responses, including lazy detail history and cancelled bodies", async () => {
   fixture.account = { role: "supervisor" };
   fixture.scope = "real:supervisor-a";
   fixture.api = async () => {
     fixture.scope = "real:supervisor-b";
-    return { items: [{ id: "private", name: "Private A" }], total: 1 };
+    return { items: [{ id: "private" }], total: 1 };
   };
-  await assert.rejects(loadOutletDirectory("", 0), /Akun berubah/);
+  await assert.rejects(
+    loadOutletDirectory(directorySearch({})),
+    /Akun berubah/
+  );
   fixture.scope = "real:supervisor-a";
   const requests = [];
   fixture.api = async (path) => {
     requests.push(path);
     fixture.scope = "demo:supervisor-a";
-    return { id: "private", name: "Private Real" };
+    return { outlet: { id: "private" } };
   };
-  await assert.rejects(loadOutletDetail("private", 0, 0), /Akun berubah/);
-  assert.equal(
-    requests.length,
-    1,
-    "do not load history after account changes during detail read"
+  await assert.rejects(
+    loadOutletDetail("private", detailSearch({})),
+    /Akun berubah/
   );
+  assert.equal(requests.length, 1, "inactive history must not be requested");
   fixture.scope = "real:supervisor-a";
   fixture.api = async (path) => {
-    if (path.startsWith("/outlets/"))
-      return { id: "private", name: "Private A" };
+    if (path.startsWith("/outlets/")) return { outlet: { id: "private" } };
     fixture.scope = "real:supervisor-b";
     return { items: [], total: 0 };
   };
-  await assert.rejects(loadOutletDetail("private", 0, 0), /Akun berubah/);
+  await assert.rejects(
+    loadOutletDetail("private", detailSearch({ tab: "visits" })),
+    /Akun berubah/
+  );
   const controller = new AbortController();
   fixture.api = async () => {
     controller.abort();
     return { items: [], total: 0 };
   };
-  await assert.rejects(loadOutletDirectory("", 0, controller.signal), {
-    name: "AbortError",
-  });
+  await assert.rejects(
+    loadOutletDirectory(directorySearch({}), controller.signal),
+    { name: "AbortError" }
+  );
 });
 
 test("Supervisor directory explains scope, retains server totals/navigation/search and hides cached account rows", async () => {
   fixture.account = { role: "supervisor" };
   fixture.scope = "real:supervisor-a";
-  fixture.search = { q: "", offset: 0 };
+  fixture.search = directorySearch({});
   delete fixture.committedSearch;
   fixture.navigate = [];
   fixture.data = {
     scope: fixture.scope,
-    items: [{ id: "private", name: "Private Team A", businessId: "0001" }],
+    items: [
+      {
+        id: "private",
+        name: "Private Team A",
+        businessId: "0001",
+        noRs: "001RS",
+        assignedSalesForceCount: 2,
+        totalVisits: 42,
+        latestVisitAt: null,
+        visitedInPeriod: false,
+      },
+    ],
+    page: 1,
+    period: { label: "Maret 2026" },
+    members: { items: [], total: 0 },
     total: 31,
   };
   const view = await mount(OutletsPage);
@@ -1460,10 +1486,21 @@ test("Supervisor directory explains scope, retains server totals/navigation/sear
   await act(async () => {
     await new Promise((r) => setTimeout(r, 360));
   });
-  assert.deepEqual(fixture.navigate.at(-1).search, {
-    q: "authorized query",
-    offset: 0,
-  });
+  assert.deepEqual(
+    fixture.navigate.at(-1).search,
+    directorySearch({ q: "authorized query", page: 1 })
+  );
+  assert.equal(view.container.querySelectorAll("th").length, 8);
+  assert.equal(
+    view.container.querySelectorAll('[data-slot="card-title"]').length,
+    1,
+    "only the table container, no directory metric cards"
+  );
+  assert.match(view.container.querySelector("tbody").textContent, /001RS/);
+  assert.doesNotMatch(
+    view.container.querySelector("tbody").textContent,
+    /private/
+  );
   fixture.scope = "real:supervisor-b";
   await act(async () => view.root.render(h(OutletsPage)));
   assert.doesNotMatch(view.container.textContent, /Private Team A|0001|31/);
@@ -1484,7 +1521,7 @@ test("outlet detail does not render another account's cached metadata or histori
     visits: { items: [], total: 0 },
     stockReports: { items: [], total: 0 },
   };
-  fixture.search = { visitOffset: 0, reportOffset: 0 };
+  fixture.search = detailSearch({});
   const view = await mount(OutletDetailPage);
   assert.doesNotMatch(view.container.textContent, /Private Team A|secret-rs/);
   assert.match(
@@ -1492,6 +1529,318 @@ test("outlet detail does not render another account's cached metadata or histori
     /Memuat data operasional/
   );
   await view.dispose();
+});
+
+const outletIdentity = {
+  id: "opaque-private",
+  name: "Outlet Monitoring",
+  businessId: null,
+  noRs: "001234",
+};
+function outletSetup(tab = "overview") {
+  fixture.account = { role: "supervisor" };
+  fixture.scope = "real:outlet";
+  fixture.loading = false;
+  delete fixture.committedSearch;
+  fixture.navigate = [];
+  fixture.search = detailSearch({
+    tab,
+    vPage: 3,
+    reportPage: 2,
+    directory: JSON.stringify(
+      directorySearch({ q: "000", page: 2, sort: "noRs", direction: "desc" })
+    ),
+  });
+  fixture.data = {
+    scope: fixture.scope,
+    outlet: outletIdentity,
+    managed: null,
+    members: { items: [], total: 0 },
+    dashboard: {
+      outlet: outletIdentity,
+      tab,
+      period: { label: "Maret 2026", trendLabel: "Per hari (WIB)" },
+      ...(tab === "overview"
+        ? {
+            overview: {
+              totalVisits: 3,
+              totalPurchase: 0,
+              averagePurchase: 0,
+              knownPurchases: 1,
+              missingPurchases: 2,
+              purchaseOverflow: false,
+              stockReports: 2,
+              assignedSalesForceCount: 2,
+              weekdays: [1, 3],
+              latest: {
+                id: "v1",
+                visitedAt: "2026-03-02T03:00:00Z",
+                reporter: "Alpha",
+                digiposBalance: null,
+                cvm: null,
+                voice: false,
+                digital: true,
+              },
+              trend: [
+                {
+                  bucket: "2026-03-01",
+                  total: 0,
+                  reports: 1,
+                  known: 1,
+                  overflow: false,
+                },
+                {
+                  bucket: "2026-03-02",
+                  total: null,
+                  reports: 2,
+                  known: 0,
+                  overflow: false,
+                },
+              ],
+            },
+          }
+        : {}),
+      ...(tab === "schedules"
+        ? {
+            schedules: {
+              items: [
+                {
+                  id: "s1",
+                  salesForceId: "SF1",
+                  salesForceName: "Alpha",
+                  weekday: 1,
+                  applicableDate: "2026-03-02",
+                  completedVisitId: "v1",
+                },
+              ],
+              total: 1,
+              page: 1,
+              days: [{ weekday: 1, total: 1 }],
+            },
+          }
+        : {}),
+      ...(tab === "stock"
+        ? {
+            reports: {
+              items: [
+                {
+                  id: "r1",
+                  reportedAt: "2026-03-02T03:00:00Z",
+                  reporter: "Alpha",
+                  productCount: 1,
+                  submissionChannel: "web",
+                  hasVisit: false,
+                  visitId: null,
+                },
+              ],
+              total: 1,
+              page: 1,
+            },
+          }
+        : {}),
+    },
+    visits:
+      tab === "visits" ? { items: [listVisit()], total: 1, page: 1 } : null,
+  };
+}
+
+test("outlet dashboard renders all four URL tabs without visible internal outlet IDs; overview preserves unknown and zero", async () => {
+  for (const tab of ["overview", "schedules", "visits", "stock"]) {
+    outletSetup(tab);
+    const view = await mount(OutletDetailPage);
+    assert.equal(view.container.querySelectorAll('[role="tab"]').length, 4);
+    assert.equal(
+      view.container.querySelector('[role="tab"][aria-selected="true"]')
+        .textContent,
+      {
+        overview: "Ringkasan",
+        schedules: "Jadwal Kunjungan",
+        visits: "Riwayat Kunjungan",
+        stock: "Riwayat Stok",
+      }[tab]
+    );
+    assert.match(view.container.textContent, /ID Outlet: — · No. RS: 001234/);
+    assert.doesNotMatch(view.container.textContent, /opaque-private/);
+    const back = view.container.querySelector('a[href^="/outlets?"]');
+    assert.match(back.href, /000/);
+    if (tab === "overview") {
+      assert.match(view.container.textContent, /Saldo Digipos Terakhir/);
+      assert.match(view.container.textContent, /Belum tersedia/);
+      assert.match(view.container.textContent, /Tidak aktif/);
+      assert.match(view.container.textContent, /Aktif/);
+      assert.equal(
+        view.container.querySelectorAll('[data-slot="card-title"]').length,
+        8
+      );
+      assert.ok(view.container.querySelector('svg[role="img"]'));
+      assert.match(view.container.textContent, /Rp\s*0/);
+      fixture.data.dashboard.overview.averagePurchase = 32.5;
+      await act(async () => view.root.render(h(OutletDetailPage)));
+      assert.equal(
+        view.container
+          .querySelectorAll('[data-slot="card-title"]')[2]
+          .textContent.replace(/\s+/g, " ")
+          .trim(),
+        "Rp 32,5"
+      );
+    }
+    if (tab === "visits") {
+      assert.equal(view.container.querySelectorAll("th").length, 8);
+      assert.doesNotMatch(
+        view.container.querySelector("tbody").textContent,
+        /Outlet Contoh/
+      );
+      assert.match(
+        view.container.querySelector("tbody").textContent,
+        /3 laporan/
+      );
+      assert.match(
+        view.container.querySelector('a[aria-label="Lihat kunjungan visit-1"]')
+          .href,
+        /outletReturn/
+      );
+    }
+    if (tab === "stock")
+      assert.match(
+        view.container.textContent,
+        /Riwayat stok berdasarkan laporan Sales Force, bukan stok aktual secara real-time/
+      );
+    await view.dispose();
+  }
+});
+
+test("outlet tab navigation and independent filters keep URL history and directory return state", async () => {
+  outletSetup();
+  const original = fixture.search,
+    view = await mount(OutletDetailPage);
+  await click(
+    [...view.container.querySelectorAll('[role="tab"]')].find(
+      (t) => t.textContent === "Riwayat Stok"
+    )
+  );
+  assert.equal(fixture.navigate.at(-1).search.tab, "stock");
+  assert.equal(fixture.navigate.at(-1).search.vPage, 3);
+  assert.equal(fixture.navigate.at(-1).search.reportPage, 2);
+  assert.equal(fixture.navigate.at(-1).search.directory, original.directory);
+  assert.deepEqual(
+    directoryReturn(original.directory),
+    directorySearch({ q: "000", page: 2, sort: "noRs", direction: "desc" })
+  );
+  assert.deepEqual(
+    directoryReturn("https://evil.invalid"),
+    directorySearch({})
+  );
+  await view.dispose();
+});
+
+test("inactive outlet tabs never request histories; active Visit tab reuses filtered/sorted backend and cancellation", async () => {
+  fixture.account = { role: "supervisor" };
+  fixture.scope = "real:lazy";
+  const calls = [],
+    controller = new AbortController();
+  fixture.api = async (path, options) => {
+    calls.push({ path, options });
+    if (path.startsWith("/outlets/"))
+      return {
+        outlet: outletIdentity,
+        tab: new URL(path, "http://localhost").searchParams.get("tab"),
+      };
+    return { items: [], total: 0 };
+  };
+  for (const tab of ["overview", "schedules", "stock"]) {
+    calls.length = 0;
+    const data = await loadOutletDetail(
+      outletIdentity.id,
+      detailSearch({ tab }),
+      controller.signal
+    );
+    assert.equal(data.visits, null);
+    assert.equal(
+      calls.some(
+        (c) =>
+          c.path.startsWith("/visits?") || c.path.startsWith("/stock-reports?")
+      ),
+      false
+    );
+    assert.ok(calls.every((c) => c.options.signal === controller.signal));
+  }
+  calls.length = 0;
+  await loadOutletDetail(
+    outletIdentity.id,
+    detailSearch({
+      tab: "visits",
+      vPage: 2,
+      vFrom: "2026-03-01",
+      vChannel: "web",
+      vSort: "totalPurchase",
+      vDirection: "asc",
+    }),
+    controller.signal
+  );
+  const q = new URL(
+    calls.find((c) => c.path.startsWith("/visits?")).path,
+    "http://localhost"
+  ).searchParams;
+  assert.equal(q.get("outletId"), outletIdentity.id);
+  assert.equal(q.get("dateFrom"), "2026-03-01");
+  assert.equal(q.get("sort"), "totalPurchase");
+  assert.equal(q.get("direction"), "asc");
+  assert.equal(q.get("offset"), "25");
+  controller.abort();
+  const before = calls.length;
+  await assert.rejects(
+    loadOutletDetail(
+      outletIdentity.id,
+      detailSearch({ tab: "stock" }),
+      controller.signal
+    ),
+    { name: "AbortError" }
+  );
+  assert.equal(calls.length, before);
+});
+
+test("stock history expands only one authorized report on demand and preserves explicit zero quantities", async () => {
+  outletSetup("stock");
+  const calls = [];
+  fixture.api = async (path) => {
+    calls.push(path);
+    return {
+      id: "r1",
+      items: [
+        {
+          productId: "000p",
+          product: { id: "000p", name: "Produk Nol" },
+          quantity: 0,
+        },
+      ],
+    };
+  };
+  const view = await mount(OutletDetailPage);
+  assert.deepEqual(calls, []);
+  const stockDetails = view.container.querySelector("details");
+  await act(async () => {
+    stockDetails.open = true;
+    stockDetails.dispatchEvent(new window.Event("toggle"));
+  });
+  assert.deepEqual(calls, ["/stock-reports/r1"]);
+  assert.match(view.container.textContent, /Produk Nol/);
+  assert.equal(
+    view.container.querySelector("tbody tr td:last-child").textContent,
+    "0"
+  );
+  await view.dispose();
+});
+
+test("retired Stock Reports is absent from every role navigation while Visit creation and data references remain", () => {
+  for (const role of ["owner", "admin", "supervisor", "sales_force"])
+    assert.ok(
+      navigationFor(role).every(
+        (item) => item.to !== "/stock-reports" && item.title !== "Laporan Stok"
+      )
+    );
+  assert.ok(
+    navigationFor("sales_force").some((item) => item.to === "/visits/new")
+  );
 });
 
 test("management monitoring is independent of table rows/filters, zero-safe, scope-safe and honest on older APIs", async () => {
@@ -1570,7 +1919,7 @@ test("management monitoring is independent of table rows/filters, zero-safe, sco
   await view.dispose();
 });
 
-test("Visit List never renders or fetches historical stock; dedicated history still loads existing records and empty state", async () => {
+test("Visit List never renders or fetches historical stock; shared history still preserves existing records and empty state", async () => {
   for (const records of [
     [],
     [
@@ -1608,7 +1957,7 @@ test("Visit List never renders or fetches historical stock; dedicated history st
       "no mount-time unlinked-history request on Visit List"
     );
     await visits.dispose();
-    const history = await mount(StockReportsPage);
+    const history = await mount(ReportHistory);
     assert.match(
       history.container.textContent,
       /Laporan stok historis tanpa kunjungan/
