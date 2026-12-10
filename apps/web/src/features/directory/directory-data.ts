@@ -38,7 +38,7 @@ export async function loadDirectory(
     return {
       kind,
       ...(await loadManagedProducts(
-        { ...(filters ?? productSearch({})), q },
+        { ...productSearch(filters ?? {}), q },
         signal
       )),
     };

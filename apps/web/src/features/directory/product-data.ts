@@ -22,8 +22,18 @@ export async function loadManagedProducts(
   signal?: AbortSignal
 ) {
   const scope = accountCacheKey();
+  const parsed = productManagementQuerySchema.parse(filters);
+
+  const query = new URLSearchParams({
+    q: parsed.q,
+    status: parsed.status,
+    sort: parsed.sort,
+    direction: parsed.direction,
+    page: String(parsed.page),
+  });
+
   const products = await api<ProductManagementPage>(
-    `/admin/products?${new URLSearchParams({ ...filters, page: String(filters.page) })}`,
+    `/admin/products?${query.toString()}`,
     { signal }
   );
   signal?.throwIfAborted();
