@@ -1,5 +1,6 @@
 import type { ScheduleSort, ScheduleTablePage } from "@sales-visit/contracts";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import {
   NumberedPagination,
@@ -114,6 +115,7 @@ export function ScheduleTable({
   direction,
   onSort,
   loading = false,
+  managementActions,
 }: {
   rows: ScheduleRow[];
   own: boolean;
@@ -121,6 +123,7 @@ export function ScheduleTable({
   direction: "asc" | "desc";
   onSort: (sort: ScheduleSort) => void;
   loading?: boolean;
+  managementActions?: (row: ScheduleRow) => ReactNode;
 }) {
   const visible = columns.filter((column) => !own || !column.management);
   return (
@@ -142,6 +145,7 @@ export function ScheduleTable({
               />
             ))}
             <TableHead>Laporan</TableHead>
+            {managementActions && <TableHead>Kelola</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -156,11 +160,16 @@ export function ScheduleTable({
                 <TableCell>
                   <Actions row={row} own={own} />
                 </TableCell>
+                {managementActions && (
+                  <TableCell>{managementActions(row)}</TableCell>
+                )}
               </TableRow>
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={visible.length + 1}>
+              <TableCell
+                colSpan={visible.length + 1 + (managementActions ? 1 : 0)}
+              >
                 <Empty>
                   <EmptyHeader>
                     <EmptyTitle>Tidak ada jadwal yang cocok</EmptyTitle>

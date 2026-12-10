@@ -169,6 +169,13 @@
       "when": 1796471843043,
       "tag": "0023_owner_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796732612564,
+      "tag": "0024_delegated_planning_products",
+      "breakpoints": true
     }
   ]
 }

@@ -44,6 +44,15 @@ export function ProductCombobox({
   });
 
   useEffect(() => {
+    const changed = () => {
+      setOffset(0);
+      setRetry((v) => v + 1);
+    };
+    window.addEventListener("product-catalog-changed", changed);
+    return () => window.removeEventListener("product-catalog-changed", changed);
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     let active = true;
     const controller = new AbortController();

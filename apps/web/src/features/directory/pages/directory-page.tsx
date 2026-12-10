@@ -31,7 +31,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAccount } from "@/features/auth/session";
+import { useAccount, accountCacheKey } from "@/features/auth/session";
+
+import { ProductManagementPage } from "./product-management-page";
 
 export function DirectoryPage() {
   const account = useAccount();
@@ -41,6 +43,10 @@ export function DirectoryPage() {
   // The router redirects this legacy value before loading/rendering. There is
   // deliberately no standalone stock-list fallback in the reference directory.
   if (search.kind === "stock-reports") return null;
+  if (data.scope !== accountCacheKey())
+    return <p role="status">Memuat referensi…</p>;
+  if (search.kind === "products" && isAdministrator(account?.role))
+    return <ProductManagementPage key={accountCacheKey()} />;
   const page = data.references ?? { items: [], total: 0 };
   const title = search.kind === "sales-force" ? "Sales Force" : "Produk";
   return (

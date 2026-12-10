@@ -15,6 +15,10 @@ import { businessDatabase, DatabaseUnavailable } from "./database-context.ts";
 import { demoWriteEnabled } from "./demo-auth.ts";
 import { demoOutletPredicate, webDemoCatalogScope } from "./demo-data.ts";
 import {
+  scheduleManagementRoutes,
+  productManagementRoutes,
+} from "./operational-management.ts";
+import {
   createVisit,
   createStockReport,
   OperationError,
@@ -62,6 +66,18 @@ export function createApp(
       c.header("Access-Control-Allow-Credentials", "true");
       if (c.req.method === "OPTIONS") {
         const method = c.req.header("Access-Control-Request-Method");
+        const management =
+          /^\/(schedule-management|admin\/products)(\/|$)/.test(c.req.path);
+        const methods = [
+          "GET",
+          "POST",
+          "PUT",
+          ...(management ? ["PATCH"] : []),
+          ...(c.req.path.startsWith("/schedule-management/") ||
+          c.req.path === "/schedule-management"
+            ? ["DELETE"]
+            : []),
+        ];
         const headers = (c.req.header("Access-Control-Request-Headers") ?? "")
           .toLowerCase()
           .split(",")
@@ -69,14 +85,14 @@ export function createApp(
           .filter(Boolean);
         if (
           !method ||
-          !["GET", "POST", "PUT"].includes(method) ||
+          !methods.includes(method) ||
           headers.some(
             (h) =>
               !["authorization", "content-type", "idempotency-key"].includes(h)
           )
         )
           return c.json({ error: "Invalid preflight" }, 403);
-        c.header("Access-Control-Allow-Methods", "GET, POST, PUT");
+        c.header("Access-Control-Allow-Methods", methods.join(", "));
         c.header(
           "Access-Control-Allow-Headers",
           "Authorization, Content-Type, Idempotency-Key"
@@ -91,6 +107,8 @@ export function createApp(
   app.route("/admin/users", adminUserRoutes());
   app.route("/admin/sales-force", salesForceManagementRoutes());
   app.route("/admin/outlets", outletManagementRoutes());
+  app.route("/admin/products", productManagementRoutes());
+  app.route("/schedule-management", scheduleManagementRoutes());
   // Dedicated routes authenticate themselves, including PUT requests.
   app.route("/", supervisorAssignmentRoutes());
 
@@ -241,6 +259,7 @@ export function createApp(
     const rows = await createDb(businessDatabase(c)).query.products.findMany({
       ...page(c),
       columns: { id: true, name: true },
+      where: (table, { eq }) => eq(table.active, true),
       orderBy: (table, { asc }) => [asc(table.id)],
     });
     return c.json(rows);

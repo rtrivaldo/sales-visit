@@ -30,6 +30,16 @@ being promoted. See [legacy Owner recovery](docs/legacy-owner-recovery.md) for t
 separate two-approver, fresh-identity-proof recovery CLI and additive migration 0023. Remote recovery is disabled until the reviewed account/key policy is pinned;
 there is no public override or fabricated historical receipt.
 
+## Schedule and product management
+
+Jadwal Kunjungan now supports delegated Supervisor planning, bounded bulk previews,
+edit/delete and weekly workload distribution. Daftar Produk adds Owner/Admin
+create/rename/deactivate/reactivate, with active-product eligibility enforced for
+new Web/Bot reports and immutable mutation audits. See the
+[delivery, security, migration and separately authorized release runbook](docs/schedule-product-management-delivery.md).
+Forward migration 0024 is required in **both** D1s before API → Bot → Web release;
+no remote action was performed here.
+
 ## Tech stack and workspace
 
 pnpm workspaces and TypeScript, with independently deployed applications:

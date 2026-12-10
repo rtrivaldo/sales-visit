@@ -84,7 +84,10 @@ async function setup(t) {
     .toSorted();
   for (const file of files.filter(
     (f) =>
-      !f.startsWith("0008_") && !f.startsWith("0022_") && !f.startsWith("0023_")
+      !f.startsWith("0008_") &&
+      !f.startsWith("0022_") &&
+      !f.startsWith("0023_") &&
+      !f.startsWith("0024_")
   ))
     await migrate(file);
   await db
@@ -206,6 +209,10 @@ async function setup(t) {
     (await db.prepare("PRAGMA foreign_key_check").all()).results,
     []
   );
+  // 0024 depends on the 0023 epoch and intentionally adds product columns;
+  // keep the original historical preservation assertion before this upgrade.
+  for (const file of files.filter((f) => f.startsWith("0024_")))
+    await migrate(file);
   const app = createApp();
   const request = (path, id = "admin", init = {}, database = db) =>
     app.request(

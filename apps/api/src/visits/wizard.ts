@@ -21,6 +21,7 @@ import {
 } from "../planning-access.ts";
 import { visitOutletAssignment } from "../visit-outlet-scope.ts";
 import type { DemoVisitStore } from "./demo-store.ts";
+import { recoverStockSet } from "./inactive-stock-recovery.ts";
 
 // Pin real-draft access at every D1 statement, not only the routing preflight.
 // A concurrent demo login must not expose/update the paused real draft. Expired
@@ -90,6 +91,7 @@ const success = (
   notice?:
     | "stale"
     | "invalid_input"
+    | "product_inactive"
     | "outlet_missing"
     | "link_changed"
     | "busy"
@@ -352,13 +354,13 @@ export class VisitWizard {
       let next: VisitDraftStep;
       if (row.step === "stockChoice") {
         if (/^(y|ya)$/i.test(value)) {
-          const products = await this.db
-            .prepare("SELECT id,name FROM products ORDER BY id LIMIT 100")
-            .all<{ id: string; name: string }>();
-          if (!products.results.length) return success(row, "invalid_input");
+          const products = await this.productPage("");
+          if (!products.items.length) return success(row, "invalid_input");
           payload.stockMode = "include";
           payload.stockItems = [];
-          payload.stockCatalog = products.results;
+          payload.stockCatalog = products.items;
+          payload.stockCatalogQuery = "";
+          payload.stockCatalogNext = products.next;
           next = "stockItems";
         } else if (/^(n|lewati|tidak)$/i.test(value)) {
           payload.stockMode = "skip";
@@ -366,7 +368,30 @@ export class VisitWizard {
           next = "review";
         } else return success(row, "invalid_input");
       } else if (row.step === "stockItems") {
-        if (/^(selesai|done)$/i.test(value)) {
+        if (value.startsWith("/cariproduk ") || value === "/produklanjut") {
+          const query =
+            value === "/produklanjut"
+              ? (payload.stockCatalogQuery ?? "")
+              : value.slice("/cariproduk ".length).trim();
+          if (
+            query.length > 200 ||
+            [...query].some(
+              (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127
+            ) ||
+            (value === "/produklanjut" && !payload.stockCatalogNext)
+          )
+            return success(row, "invalid_input");
+          const products = await this.productPage(
+            query,
+            value === "/produklanjut"
+              ? (payload.stockCatalogNext ?? undefined)
+              : undefined
+          );
+          payload.stockCatalog = products.items;
+          payload.stockCatalogQuery = query;
+          payload.stockCatalogNext = products.next;
+          next = "stockItems";
+        } else if (/^(selesai|done)$/i.test(value)) {
           if (!payload.stockItems?.length) return success(row, "invalid_input");
           payload.stockReport = {
             reportedAt: payload.visitedAt!,
@@ -381,7 +406,7 @@ export class VisitWizard {
             !productId ||
             quantity === undefined ||
             !(await this.db
-              .prepare("SELECT 1 FROM products WHERE id=?")
+              .prepare("SELECT 1 FROM products WHERE id=? AND active=1")
               .bind(productId)
               .first())
           )
@@ -461,6 +486,17 @@ export class VisitWizard {
     return row ? success(row) : { ok: false, code: "forbidden" };
   }
 
+  private async productPage(query: string, after = "") {
+    const rows = await this.db
+      .prepare(
+        "SELECT id,name FROM products WHERE active=1 AND id>? AND instr(lower(id||' '||name),lower(?))>0 ORDER BY id LIMIT 26"
+      )
+      .bind(after, query)
+      .all<{ id: string; name: string }>();
+    const items = rows.results.slice(0, 25);
+    return { items, next: rows.results.length > 25 ? items.at(-1)!.id : null };
+  }
+
   private async submit(actor: BotActor, row: Row): Promise<VisitWizardResult> {
     if (row.salesForceId !== row.currentSf) return success(row, "link_changed");
     if (row.step === "submitted" && row.visitId) return success(row);
@@ -492,6 +528,12 @@ export class VisitWizard {
         if (error instanceof OperationError) {
           if (error.status === 404) return success(row, "outlet_missing");
           if (error.status === 401) return { ok: false, code: "demo_expired" };
+          if (error.status === 400) {
+            const latest = await this.demo.recoverProducts(actor, row);
+            if (!latest) return { ok: false, code: "demo_expired" };
+            if (latest.step === "submitting") return this.submit(actor, latest);
+            return success(latest, "product_inactive");
+          }
         }
         throw error;
       }
@@ -565,6 +607,24 @@ export class VisitWizard {
       if (error instanceof OperationError) {
         if (error.status === 401) return { ok: false, code: "forbidden" };
         if (error.status === 404) return success(row, "outlet_missing");
+        if (error.status === 400) {
+          const id = await submissionId(
+            { salesForceId: row.currentSf, submissionChannel: "telegram" },
+            row.key,
+            "visit"
+          );
+          const result = await planningBatch(this.db, actor, "own", (guard) => [
+            {
+              sql: `UPDATE telegram_visit_drafts SET ${recoverStockSet} WHERE user_id=? AND submission_key=? AND revision=? AND step='submitting' AND NOT EXISTS(SELECT 1 FROM visits WHERE id=?) AND ${guard}`,
+              values: [row.userId, row.key, row.revision, id],
+            },
+          ]);
+          if (!result.ok) return { ok: false, code: "forbidden" };
+          const latest = await this.read(actor);
+          if (!latest) return { ok: false, code: "forbidden" };
+          if (latest.step === "submitting") return this.submit(actor, latest);
+          return success(latest, "product_inactive");
+        }
       }
       throw error;
     }

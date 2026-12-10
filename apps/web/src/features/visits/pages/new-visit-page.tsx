@@ -240,8 +240,19 @@ export function NewVisitPage() {
         frozen.current = null;
         key.current = crypto.randomUUID();
         if (cause.status === 404) setOptionsRevision((value) => value + 1);
+        const inactive =
+          cause.status === 400 &&
+          typeof cause.details === "object" &&
+          cause.details !== null &&
+          "error" in cause.details &&
+          typeof cause.details.error === "string" &&
+          cause.details.error.startsWith("Produk telah dinonaktifkan.");
+        if (inactive)
+          window.dispatchEvent(new Event("product-catalog-changed"));
         setError(
-          "Data atau izin tidak valid. Jawaban tetap tersimpan; periksa lalu coba lagi."
+          inactive
+            ? "Produk telah dinonaktifkan. Pilih produk aktif pengganti; jumlah dan jawaban lain tetap tersimpan."
+            : "Data atau izin tidak valid. Jawaban tetap tersimpan; periksa lalu coba lagi."
         );
       } else
         setError(

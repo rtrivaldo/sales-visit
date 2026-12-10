@@ -2,6 +2,7 @@ import {
   scheduleTableQuerySchema,
   type ScheduleTablePage,
   type ScheduleTableQuery,
+  type WorkloadPage,
 } from "@sales-visit/contracts";
 
 import {
@@ -20,14 +21,19 @@ export const scheduleDays = [
   "Minggu",
 ];
 export type ScheduleRow = ScheduleTablePage["items"][number];
-export type ScheduleView = ScheduleTablePage & { scope: string };
+export type ScheduleView = ScheduleTablePage & {
+  scope: string;
+  workload?: WorkloadPage;
+};
 export type ScheduleSearch = Omit<ScheduleTableQuery, "salesForceId"> & {
   salesForceId: string;
+  mode: "list" | "workload";
 };
 
 export function scheduleSearch(input: Record<string, unknown>): ScheduleSearch {
   const fields = scheduleTableQuerySchema.shape;
   return {
+    mode: input.mode === "workload" ? "workload" : "list",
     q: fields.q.safeParse(input.q).data ?? "",
     weekday: fields.weekday.safeParse(input.weekday).data ?? "today",
     salesForceId:
@@ -56,11 +62,19 @@ export async function loadSchedules(
   });
   if (!own && filters.salesForceId)
     params.set("salesForceId", filters.salesForceId);
-  const data = await api<ScheduleTablePage>(`/schedules?${params}`, { signal });
+  const [data, workload] = await Promise.all([
+    api<ScheduleTablePage>(`/schedules?${params}`, { signal }),
+    !own && filters.mode === "workload"
+      ? api<WorkloadPage>(
+          `/schedule-management/workload?${new URLSearchParams({ q: filters.q, page: String(filters.page) })}`,
+          { signal }
+        )
+      : Promise.resolve(undefined),
+  ]);
   signal.throwIfAborted();
   if (scope !== accountCacheKey())
     throw new SessionChangedError("Akun berubah; jadwal lama diabaikan.");
-  return { ...data, scope };
+  return { ...data, scope, workload };
 }
 
 export function personalProgress(data: ScheduleTablePage, weekday: string) {

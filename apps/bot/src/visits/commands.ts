@@ -87,13 +87,15 @@ async function render(
     blocks.push(
       notice === "outlet_missing"
         ? "Outlet tidak ditemukan atau tidak dapat diakses. Masukkan ID Outlet lain."
-        : notice === "invalid_input"
-          ? "Jawaban tidak valid. Jawaban sebelumnya tetap tersimpan; coba lagi."
-          : notice === "link_changed"
-            ? "Tautan Sales Force berubah. Gunakan /batal lalu /buatlaporankunjungan."
-            : notice === "busy"
-              ? "Pengiriman masih diproses. Periksa /konfirmasi."
-              : "Pesan atau tombol lama tidak diterapkan. Periksa langkah terbaru di bawah."
+        : notice === "product_inactive"
+          ? "Produk nonaktif dikeluarkan dari pilihan stok. Jawaban kunjungan dan jumlah produk aktif tetap tersimpan. Pilih produk pengganti, lalu Selesai. Jika katalog kosong, pilih Lewati."
+          : notice === "invalid_input"
+            ? "Jawaban tidak valid. Jawaban sebelumnya tetap tersimpan; coba lagi."
+            : notice === "link_changed"
+              ? "Tautan Sales Force berubah. Gunakan /batal lalu /buatlaporankunjungan."
+              : notice === "busy"
+                ? "Pengiriman masih diproses. Periksa /konfirmasi."
+                : "Pesan atau tombol lama tidak diterapkan. Periksa langkah terbaru di bawah."
     );
   if (!draft)
     blocks.push("Mulai laporan dengan /buatlaporankunjungan atau /salesvisit.");
@@ -132,7 +134,7 @@ async function render(
     blocks.push("Apakah ingin menyertakan laporan stok?");
   else if (draft.step === "stockItems")
     blocks.push(
-      `Laporan Stok — masukkan ID_PRODUK JUMLAH (bilangan bulat nol atau lebih). Ulangi untuk produk berikutnya; kirim Selesai setelah minimal satu produk. ID produk lain tetap dapat digunakan.\n${(draft.payload.stockCatalog ?? []).map((p) => `${p.id} — ${p.name}`).join("\n")}\nTerisi: ${(draft.payload.stockItems ?? []).map((i) => `${i.productId}: ${i.quantity}`).join(", ") || "belum ada"}`
+      `Laporan Stok — masukkan ID_PRODUK JUMLAH (bilangan bulat nol atau lebih). Ulangi untuk produk berikutnya; kirim Selesai setelah minimal satu produk. ID produk aktif lain tetap dapat digunakan. Cari di seluruh katalog: /cariproduk NAMA. ${draft.payload.stockCatalogNext ? "Halaman selanjutnya: /produklanjut." : ""}\n${(draft.payload.stockCatalog ?? []).map((p) => `${p.id} — ${p.name}`).join("\n") || "Tidak ada produk aktif yang cocok."}\nTerisi: ${(draft.payload.stockItems ?? []).map((i) => `${i.productId}: ${i.quantity}`).join(", ") || "belum ada"}`
     );
   else if (draft.step === "review") {
     const date = new Intl.DateTimeFormat("id-ID", {
@@ -195,6 +197,26 @@ export function visitCommands(bot: Bot, api: BotIdentityService) {
   bot.command("salesvisit", (ctx) => call(ctx, { action: "start" }));
   bot.command("konfirmasi", (ctx) => call(ctx, { action: "confirm" }));
   bot.command("batal", (ctx) => call(ctx, { action: "cancel" }));
+  const catalog = async (ctx: Context, value: string) => {
+    const actor = actorFromContext(ctx);
+    if (!actor || !ctx.message?.message_id) return;
+    const state = await api.visitWizard(actor, {
+      action: "peek",
+      messageId: ctx.message.message_id,
+    });
+    if (!state.ok) return render(ctx, state);
+    if (state.data.draft?.step !== "stockItems") {
+      await ctx.reply(
+        "Pencarian produk tersedia saat memilih stok pada draf kunjungan."
+      );
+      return;
+    }
+    return call(ctx, { action: "answer", value });
+  };
+  bot.command("cariproduk", (ctx) =>
+    catalog(ctx, "/cariproduk " + ctx.match.trim())
+  );
+  bot.command("produklanjut", (ctx) => catalog(ctx, "/produklanjut"));
   bot.callbackQuery(/^(vw|dv):/, async (ctx) => {
     await ctx
       .answerCallbackQuery()

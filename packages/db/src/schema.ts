@@ -761,11 +761,71 @@ export const products = sqliteTable(
     id: id(),
     name: text("name").notNull(),
     createdAt: createdAt(),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
+    revision: integer("revision").notNull().default(0),
   },
   (table) => [
     check("products_id_nonblank", sql`length(trim(${table.id})) > 0`),
     check("products_name_nonblank", sql`length(trim(${table.name})) > 0`),
+    check("products_active_valid", sql`${table.active} IN (0,1)`),
+    check("products_revision_valid", sql`${table.revision} >= 0`),
   ]
+);
+
+// Immutable snapshots deliberately have no cascading business foreign keys.
+export const operationalMutationReceipts = sqliteTable(
+  "operational_mutation_receipts",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    realm: text("realm").notNull(),
+    kind: text("kind").notNull(),
+    payload: text("payload").notNull(),
+    createdAt: createdAt(),
+  }
+);
+export const operationalWriteContext = sqliteTable(
+  "operational_write_context",
+  {
+    id: integer("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    batchId: text("batch_id").notNull(),
+  }
+);
+export const visitScheduleAudit = sqliteTable(
+  "visit_schedule_audit",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    scheduleId: text("schedule_id").notNull(),
+    salesForceId: text("sales_force_id").notNull(),
+    outletId: text("outlet_id").notNull(),
+    action: text("action").notNull(),
+    beforeState: text("before_state"),
+    afterState: text("after_state"),
+    batchId: text("batch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("visit_schedule_audit_batch_idx").on(t.batchId)]
+);
+export const productMasterAudit = sqliteTable(
+  "product_master_audit",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    productId: text("product_id").notNull(),
+    action: text("action").notNull(),
+    beforeState: text("before_state"),
+    afterState: text("after_state"),
+    batchId: text("batch_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("product_master_audit_batch_idx").on(t.batchId)]
 );
 
 export const visits = sqliteTable(

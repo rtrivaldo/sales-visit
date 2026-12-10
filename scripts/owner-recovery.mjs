@@ -91,7 +91,7 @@ export function referenceSchema() {
     readdirSync(new URL("packages/db/migrations/", root))
       .filter((f) => f.endsWith(".sql"))
       .toSorted()
-      .at(-1) !== "0023_owner_recovery.sql"
+      .at(-1) !== "0024_delegated_planning_products.sql"
   )
     fail("recovery_tool_requires_schema_review");
   const db = new DatabaseSync(":memory:");
@@ -108,6 +108,36 @@ export function referenceSchema() {
   } finally {
     db.close();
   }
+}
+// Lossless dictionary encoding, not schema normalization or a weaker digest.
+// D1's 100 KB statement limit also applies to the atomic schema guard. Rebuild
+// the EXACT signed JSON in SQLite with replace(), rather than embedding >100 KB
+// of repeated epoch trigger clauses. Reject future unreviewed/oversized schemas.
+export function schemaManifestExpression() {
+  const manifest = JSON.stringify(referenceSchema());
+  const fragments = [
+    "EXISTS(SELECT 1 FROM database_metadata WHERE singleton=1 AND realm='real')",
+    "EXISTS(SELECT 1 FROM owner_recovery_epoch WHERE singleton=1 AND window_until>unixepoch('subsec')*1000 AND authorization_json IS NOT NULL)",
+    "NOT EXISTS(SELECT 1 FROM first_owner_bootstrap)",
+    "NOT EXISTS(SELECT 1 FROM owner_recovery_receipt)",
+    "BEGIN UPDATE owner_recovery_epoch SET revision=revision+1 WHERE singleton=1; END",
+  ];
+  let encoded = manifest;
+  const substitutions = fragments.map((fragment, index) => {
+    const token = "__SV_SCHEMA_FRAGMENT_" + index + "__";
+    if (manifest.includes(token)) fail("recovery_tool_requires_schema_review");
+    const escaped = JSON.stringify(fragment).slice(1, -1);
+    encoded = encoded.replaceAll(escaped, token);
+    return { token, escaped };
+  });
+  const expression = substitutions.reduce(
+    (accumulator, { token, escaped }) =>
+      `replace(${accumulator},${literal(token)},${literal(escaped)})`,
+    literal(encoded)
+  );
+  if (Buffer.byteLength(expression) > 80000)
+    fail("recovery_tool_requires_schema_review");
+  return expression;
 }
 export async function recoverySnapshot(run, userId) {
   const schema = normalizeSchema(await rows(run, schemaSql));
@@ -740,8 +770,7 @@ export async function recoverOwner({
   )
     fail("stale_plan");
   const id = randomUUID();
-  const manifest = JSON.stringify(referenceSchema());
-  const schemaGuard = `(SELECT json_group_array(json_object('type',type,'name',name,'tbl_name',tbl_name,'sql',replace(trim(sql),char(13)||char(10),char(10)))) FROM (${schemaSql}))=${literal(manifest)}`;
+  const schemaGuard = `(SELECT json_group_array(json_object('type',type,'name',name,'tbl_name',tbl_name,'sql',replace(trim(sql),char(13)||char(10),char(10)))) FROM (${schemaSql}))=${schemaManifestExpression()}`;
   if (mode === "arm") {
     let uncertain = false;
     try {

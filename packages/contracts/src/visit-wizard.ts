@@ -41,6 +41,8 @@ export const visitDraftPayloadSchema = createVisitSchema
       .array(productSchema.pick({ id: true, name: true }))
       .max(100)
       .optional(),
+    stockCatalogQuery: z.string().max(200).optional(),
+    stockCatalogNext: planningIdSchema.nullable().optional(),
     outletId: planningIdSchema,
     outletName: z.string(),
     outletBusinessId: z.string().optional(),
@@ -79,6 +81,7 @@ export type VisitWizardResult =
         notice?:
           | "stale"
           | "invalid_input"
+          | "product_inactive"
           | "outlet_missing"
           | "link_changed"
           | "busy";

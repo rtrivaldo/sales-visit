@@ -19,7 +19,7 @@ export async function catalogPage(
       ? sql`${operationalScope(c.get("account").id, salesForce.id)} and ${webDemoCatalogScope(c.get("account").id, "sales_force.demo_only = 1")}`
       : kind === "outlets"
         ? sql`${webDemoCatalogScope(c.get("account").id, demoOutletPredicate())} and ${outletDirectoryScope(c.get("account").id, outlets.id)}`
-        : sql`1 = 1`;
+        : sql`${products.active}=1`;
   const scope =
     kind === "outlets" && c.req.query("assigned") === "own"
       ? sql`${baseScope} AND EXISTS(SELECT 1 FROM users owner WHERE owner.id=${c.get("account").id} AND owner.status='active' AND owner.role='sales_force' AND (EXISTS(SELECT 1 FROM visit_schedules s WHERE s.sales_force_id=owner.sales_force_id AND s.outlet_id=${outlets.id}) OR EXISTS(SELECT 1 FROM visits v WHERE v.sales_force_id=owner.sales_force_id AND v.outlet_id=${outlets.id}) OR EXISTS(SELECT 1 FROM stock_reports r WHERE r.reporter_sales_force_id=owner.sales_force_id AND r.outlet_id=${outlets.id})))`

@@ -3,8 +3,9 @@ import { createDb } from "@sales-visit/db";
 
 import { dedicatedDemoSql } from "../database-context.ts";
 import { demoEligibility } from "../demo-auth.ts";
-import { createVisit } from "../operations.ts";
+import { createVisit, submissionId, OperationError } from "../operations.ts";
 import { visitOutletAssignment } from "../visit-outlet-scope.ts";
+import { recoverStockSet } from "./inactive-stock-recovery.ts";
 import type { WizardRow } from "./wizard.ts";
 
 // Constructed only from a live D1 credential by the API's demo routing boundary.
@@ -149,11 +150,53 @@ export class DemoVisitStore {
       .run();
     return this.read(actor);
   }
-  async confirm(actor: BotActor, row: WizardRow, input: { outletId: string }) {
+  async recoverProducts(actor: BotActor, row: WizardRow) {
+    const id = await submissionId(
+      {
+        salesForceId: this.session.salesForceId,
+        submissionChannel: "telegram",
+      },
+      row.key,
+      "visit"
+    );
+    await this.db
+      .prepare(
+        `UPDATE telegram_demo_visit_drafts SET ${recoverStockSet} WHERE user_id=? AND session_key=? AND submission_key=? AND revision=? AND step='submitting' AND NOT EXISTS(SELECT 1 FROM visits WHERE id=?) AND ${this.guard}`
+      )
+      .bind(
+        actor.telegramUserId,
+        this.session.key,
+        row.key,
+        row.revision,
+        id,
+        ...this.values(actor)
+      )
+      .run();
+    return this.read(actor);
+  }
+  async confirm(
+    actor: BotActor,
+    row: WizardRow,
+    input: {
+      outletId: string;
+      stockReport?: { items: { productId: string }[] };
+    }
+  ) {
     // Never promote a completed simulation into an operational submission when
     // configuration changes. Start a new draft to create a persisted report.
     if (row.step === "submitted" && !row.visitId) return this.read(actor);
     let visitId: string | null = null;
+    if (
+      !this.capabilities.writable &&
+      input.stockReport &&
+      (await this.db
+        .prepare(
+          `SELECT 1 FROM json_each(?) item LEFT JOIN products p ON p.id=item.value WHERE p.id IS NULL OR p.active<>1 LIMIT 1`
+        )
+        .bind(JSON.stringify(input.stockReport.items.map((i) => i.productId)))
+        .first())
+    )
+      throw new OperationError(400, "Produk nonaktif.");
     if (this.capabilities.writable) {
       const result = await createVisit(
         createDb(this.db),

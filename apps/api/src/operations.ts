@@ -119,7 +119,18 @@ async function validateReferences(
     });
     if (products.length !== ids.length)
       throw new OperationError(404, "Product not found");
+    if (products.some((product) => !product.active))
+      throw new OperationError(
+        400,
+        "Produk telah dinonaktifkan. Pilih produk aktif tanpa menghapus data laporan lainnya."
+      );
   }
+}
+
+function eligibleProducts(items?: { productId: string }[]) {
+  return items
+    ? sql`NOT EXISTS(SELECT 1 FROM json_each(${JSON.stringify(items.map((i) => i.productId))}) wanted LEFT JOIN products p ON p.id=wanted.value WHERE p.id IS NULL OR p.active<>1)`
+    : sql`1=1`;
 }
 
 function reportStatements(
@@ -285,7 +296,7 @@ export async function createVisit(
   if (identity.demo && !sessionGuard)
     throw new OperationError(401, "Unauthorized");
   const outletGuard = boundaryGuard(identity, data.outletId, true);
-  const guard = sql`${sessionGuard ?? sql`1=1`} AND ${outletGuard}`;
+  const guard = sql`${sessionGuard ?? sql`1=1`} AND ${outletGuard} AND ${eligibleProducts(data.stockReport?.items)}`;
   const checkOutlet = async () => {
     if (!(await db.get(sql`SELECT 1 WHERE ${outletGuard}`)))
       throw new OperationError(404, "Outlet not found or not assigned");
@@ -365,6 +376,7 @@ export async function createVisit(
     // Distinguish a revoked assignment from an expired/revoked credential. The
     // INSERT and all attached Stock Report/audit writes use the same SQL guard.
     await checkOutlet();
+    await validateReferences(db, identity, data.outletId, data.stockReport);
     throw new OperationError(401, "Unauthorized");
   }
   return { data: result, replayed: false };
@@ -382,7 +394,7 @@ export async function createStockReport(
   const sessionGuard = webWriteGuard(identity);
   if (identity.demo && !sessionGuard)
     throw new OperationError(401, "Unauthorized");
-  const guard = sql`${sessionGuard ?? sql`1=1`} AND ${boundaryGuard(identity, data.outletId)}
+  const guard = sql`${sessionGuard ?? sql`1=1`} AND ${boundaryGuard(identity, data.outletId)} AND ${eligibleProducts(data.items)}
     AND (${data.visitId ?? null} IS NULL OR EXISTS(SELECT 1 FROM visits
       WHERE id=${data.visitId ?? null} AND sales_force_id=${identity.salesForceId} AND outlet_id=${data.outletId}))`;
   if (sessionGuard && !(await db.get(sql`SELECT 1 WHERE ${sessionGuard}`)))
@@ -412,6 +424,9 @@ export async function createStockReport(
     if (await retry()) return { data: report, replayed: true };
     throw error;
   }
-  if (guard && !(await retry())) throw new OperationError(401, "Unauthorized");
+  if (guard && !(await retry())) {
+    await validateReferences(db, identity, data.outletId, data);
+    throw new OperationError(401, "Unauthorized");
+  }
   return { data: report, replayed: false };
 }

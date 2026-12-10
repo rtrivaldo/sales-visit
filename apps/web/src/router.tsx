@@ -43,6 +43,7 @@ import {
   type DirectoryKind,
 } from "@/features/directory/directory-data";
 import { DirectoryPage } from "@/features/directory/pages/directory-page";
+import { productSearch } from "@/features/directory/product-data";
 import {
   loadOutletDetail,
   loadOutletDirectory,
@@ -345,6 +346,10 @@ const directoryRoute = createRoute({
       outletId?: string;
       q?: string;
       offset?: number;
+      status?: string;
+      sort?: string;
+      direction?: string;
+      page?: number;
     }
   ) => ({
     ...(typeof search.outletId === "string" && search.outletId.length <= 256
@@ -357,9 +362,11 @@ const directoryRoute = createRoute({
       : "sales-force") as DirectoryKind,
     q: typeof search.q === "string" ? search.q.slice(0, 200) : "",
     offset: validOffset(search.offset),
+    ...productSearch(search),
   }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadDirectory(deps.kind, deps.q, deps.offset),
+  loader: ({ deps, abortController }) =>
+    loadDirectory(deps.kind, deps.q, deps.offset, deps, abortController.signal),
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: DirectoryPage,

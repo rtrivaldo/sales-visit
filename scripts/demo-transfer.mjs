@@ -17,6 +17,9 @@ export const auditTables = [
   "outlet_master_audit",
   "supervisor_assignment_audit",
   "demo_write_audit",
+  "visit_schedule_audit",
+  "product_master_audit",
+  "operational_mutation_receipts",
 ];
 export const transferTables = [
   ...tables,
@@ -188,6 +191,9 @@ export function planTransfer(source, destination) {
     outlet_master_audit: (r) => outletIds.has(r.outlet_id),
     supervisor_assignment_audit: (r) => sfIds.has(r.sales_force_id),
     demo_write_audit: (r) => userIds.has(r.effective_user_id),
+    visit_schedule_audit: (r) => userIds.has(r.actor_user_id),
+    product_master_audit: (r) => userIds.has(r.actor_user_id),
+    operational_mutation_receipts: (r) => userIds.has(r.actor_user_id),
   };
   for (const table of auditTables)
     for (const row of source[table])

@@ -878,18 +878,41 @@ test("user management actions share a horizontal capability-aware row and direct
   assert.ok(users.container.querySelector("#user-status"));
   await users.dispose();
   state.demo = undefined;
-  state.search = { kind: "products", q: "", offset: 0 };
+  state.search = {
+    kind: "products",
+    q: "",
+    offset: 0,
+    status: "all",
+    sort: "name",
+    direction: "asc",
+    page: 1,
+  };
   state.data = {
-    references: { items: [{ id: "p", name: "Produk" }], total: 1 },
-    records: null,
+    scope: "fixture-scope",
+    products: {
+      items: [
+        { id: "p", name: "Produk", active: true, updatedAt: null, revision: 0 },
+      ],
+      total: 1,
+      page: 1,
+    },
   };
   const directory = await mount(DirectoryPage);
   assert.equal(
     directory.container.querySelector('nav[aria-label="Jenis data"]'),
     null
   );
-  assert.ok(directory.container.querySelector("#directory-search"));
-  assert.ok(navigationFor("admin").some((i) => i.kind === "products"));
+  assert.ok(directory.container.querySelector("#product-search"));
+  assert.match(directory.container.textContent, /Produk/);
+  assert.ok(
+    [...directory.container.querySelectorAll("button")].some(
+      (b) => b.textContent === "Tambah Produk"
+    )
+  );
+  assert.equal(
+    navigationFor("admin").filter((i) => i.kind === "products").length,
+    1
+  );
   state.role = "sales_force";
   state.search = { kind: "stock-reports", q: "", offset: 0 };
   state.data = { references: null, records: { items: [], total: 0 } };
