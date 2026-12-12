@@ -40,6 +40,15 @@ new Web/Bot reports and immutable mutation audits. See the
 Forward migration 0024 is required in **both** D1s before API → Bot → Web release;
 no remote action was performed here.
 
+## Sales Force console
+
+Kelola Sales Force is the single administrative Sales Force destination, with
+server-backed summaries/filters, member details, integrated Supervisor management
+and grouped outlet weekday editing/removal/transfer. The product directory and
+Penugasan Supervisor page remain available. This extension reuses the existing
+schedule/audit schema and requires no new migration. See the
+[implementation, tests and operator acceptance guide](docs/sales-force-console-delivery.md).
+
 ## Tech stack and workspace
 
 pnpm workspaces and TypeScript, with independently deployed applications:

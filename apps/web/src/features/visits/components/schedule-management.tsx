@@ -41,7 +41,11 @@ export function ScheduleAssignment({
   row,
   onClose,
   onMessage,
+  fixedMember,
+  triggerLabel = "Atur Jadwal",
 }: {
+  fixedMember?: AssignmentMember;
+  triggerLabel?: string;
   row?: ScheduleRow;
   onClose?: () => void;
   onMessage: (text: string) => void;
@@ -54,7 +58,7 @@ export function ScheduleAssignment({
             name: row.salesForceName,
             supervisorName: null,
           }
-        : null
+        : (fixedMember ?? null)
     ),
     [days, setDays] = useState<number[]>(row ? [row.weekday] : []),
     [selected, setSelected] = useState<AssignmentOutlet[]>(
@@ -211,7 +215,9 @@ export function ScheduleAssignment({
         }
       }}
     >
-      {!row && <DialogTrigger render={<Button />}>Atur Jadwal</DialogTrigger>}
+      {!row && (
+        <DialogTrigger render={<Button />}>{triggerLabel}</DialogTrigger>
+      )}
       <DialogContent
         className="max-h-[90svh] overflow-y-auto sm:max-w-3xl"
         showCloseButton={!busy}
@@ -226,15 +232,22 @@ export function ScheduleAssignment({
           </DialogDescription>
         </DialogHeader>
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
-          <ManagementMemberPicker
-            value={member}
-            onChange={(value) => {
-              change();
-              setMember(value);
-              setAfter("");
-              setConfirmed(false);
-            }}
-          />
+          {fixedMember ? (
+            <p className="text-sm">
+              <span className="font-medium">{fixedMember.name}</span> ·{" "}
+              {fixedMember.id}
+            </p>
+          ) : (
+            <ManagementMemberPicker
+              value={member}
+              onChange={(value) => {
+                change();
+                setMember(value);
+                setAfter("");
+                setConfirmed(false);
+              }}
+            />
+          )}
           <Field>
             <FieldLabel>Hari kunjungan</FieldLabel>
             <div className="flex flex-wrap gap-3">

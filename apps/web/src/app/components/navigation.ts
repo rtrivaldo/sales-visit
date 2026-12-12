@@ -49,13 +49,6 @@ export const navigation = [
     group: "Data/Referensi",
   },
   {
-    title: "Daftar Sales Force",
-    to: "/directory",
-    kind: "sales-force",
-    icon: UsersIcon,
-    group: "Data/Referensi",
-  },
-  {
     title: "Daftar Produk",
     to: "/directory",
     kind: "products",
@@ -105,8 +98,7 @@ export function navigationFor(role: Account["role"] | undefined) {
           "/stock-reports/new",
           "/visits",
           "/outlets",
-        ].includes(item.to) ||
-        ("kind" in item && item.kind !== "sales-force")
+        ].includes(item.to) || "kind" in item
       : !["/workspace", "/visits/new", "/stock-reports/new"].includes(
           item.to
         ) &&

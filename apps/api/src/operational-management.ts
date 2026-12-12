@@ -9,6 +9,7 @@ import {
   productStatusSchema,
   type ManagementResult,
 } from "@sales-visit/contracts";
+import { outletAssignmentChangeSchema } from "@sales-visit/contracts";
 import { sql, SQLiteSyncDialect } from "@sales-visit/db";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -81,32 +82,50 @@ async function mutate(
   kind: string,
   payload: object,
   scope: ReturnType<typeof sql>,
-  resource: ReturnType<typeof sql>
+  resource: ReturnType<typeof sql>,
+  effects?: (guard: ReturnType<typeof sql>) => ReturnType<typeof sql>[]
 ) {
   const guard = await live(c, kind.startsWith("product."), true),
     user = c.get("account").id,
     realm = c.get("account").demo ? "demo" : "real",
-    body = JSON.stringify(payload);
+    body = JSON.stringify(payload),
+    attemptId = crypto.randomUUID(),
+    storedBody = effects ? JSON.stringify({ ...payload, attemptId }) : body;
+  const effectGuard = sql`EXISTS(SELECT 1 FROM operational_write_context WHERE id=1 AND batch_id=${requestId})`;
   // Both authorization and all-resource validation are in the INSERT that fires
   // mutation/audit triggers. D1 executes this batch as one serialized transaction.
-  const [inserted, receipt, counts] = await businessDatabase(c).batch<
-    Record<string, unknown>
-  >([
+  const results = await businessDatabase(c).batch<Record<string, unknown>>([
     statement(
       c,
       sql`INSERT INTO operational_mutation_receipts(id,actor_user_id,actor_role,realm,kind,payload)
- SELECT ${requestId},u.id,u.role,${realm},${kind},${body} FROM users u WHERE u.id=${user} AND ${guard} AND ${scope} AND ${resource}
+ SELECT ${requestId},u.id,u.role,${realm},${kind},${storedBody} FROM users u WHERE u.id=${user} AND ${guard} AND ${scope} AND ${resource}
  ON CONFLICT(id) DO NOTHING RETURNING id`
     ),
+    ...(effects
+      ? [
+          statement(
+            c,
+            sql`INSERT INTO operational_write_context(id,actor_user_id,actor_role,batch_id) SELECT 1,actor_user_id,actor_role,id FROM operational_mutation_receipts WHERE id=${requestId} AND json_extract(payload,'$.attemptId')=${attemptId} AND actor_user_id=${user} AND realm=${realm} AND kind=${kind} AND ${guard} AND ${scope}`
+          ),
+          ...effects(effectGuard).map((query) => statement(c, query)),
+          statement(
+            c,
+            sql`DELETE FROM operational_write_context WHERE id=1 AND batch_id=${requestId}`
+          ),
+        ]
+      : []),
     statement(
       c,
-      sql`SELECT kind,payload FROM operational_mutation_receipts WHERE id=${requestId} AND actor_user_id=${user} AND realm=${realm} AND ${guard} AND ${scope}`
+      sql`SELECT kind,${effects ? sql`json_remove(payload,'$.attemptId')` : sql`payload`} AS payload FROM operational_mutation_receipts WHERE id=${requestId} AND actor_user_id=${user} AND realm=${realm} AND ${guard} AND ${scope}`
     ),
     statement(
       c,
       sql`SELECT (SELECT count(*) FROM visit_schedule_audit WHERE batch_id=${requestId})+(SELECT count(*) FROM product_master_audit WHERE batch_id=${requestId}) AS changed`
     ),
   ]);
+  const inserted = results[0],
+    receipt = results.at(-2),
+    counts = results.at(-1);
   const found = receipt!.results[0];
   if (
     !found &&
@@ -306,6 +325,40 @@ export function scheduleManagementRoutes() {
         created: requested - result.existing,
       });
     });
+  // The existing receipt driver treats this new kind as a no-op. Group effects
+  // run in this SAME D1 batch, gated by a fresh server-only attempt marker, never
+  // by changes() or by an old receipt. Existing audit triggers capture each row.
+  app.post("/outlet", async (c) => {
+    const parsed = outletAssignmentChangeSchema.safeParse(await readInput(c));
+    if (!parsed.success) return c.json({ error: "Invalid request" }, 400);
+    const q = parsed.data,
+      days = q.weekdays.toSorted((a, b) => a - b),
+      expected = q.expected.toSorted((a, b) => a.id.localeCompare(b.id)),
+      scope = sql`${sfScope(c, sql`${q.salesForceId}`)} AND ${sfScope(c, sql`${q.targetSalesForceId}`)}`;
+    const source = sql`s.sales_force_id=${q.salesForceId} AND s.outlet_id=${q.outletId}`;
+    const resource = sql`${eligibility(c, [q.outletId])} AND (SELECT count(*) FROM visit_schedules s WHERE ${source})=${expected.length}
+     AND NOT EXISTS(SELECT 1 FROM json_each(${JSON.stringify(expected)}) e WHERE NOT EXISTS(SELECT 1 FROM visit_schedules s WHERE ${source} AND s.id=json_extract(e.value,'$.id') AND s.weekday=json_extract(e.value,'$.weekday') AND s.updated_at=json_extract(e.value,'$.updatedAt') AND (${sql.raw(dedicatedDemoSql)} OR s.demo_only=0)))
+     AND (${q.salesForceId}=${q.targetSalesForceId} OR NOT EXISTS(SELECT 1 FROM visit_schedules s WHERE s.sales_force_id=${q.targetSalesForceId} AND s.outlet_id=${q.outletId} AND s.weekday IN(SELECT value FROM json_each(${JSON.stringify(days)}))))`;
+    return mutate(
+      c,
+      q.requestId,
+      "schedule.outlet",
+      {
+        salesForceId: q.salesForceId,
+        outletId: q.outletId,
+        targetSalesForceId: q.targetSalesForceId,
+        weekdays: days,
+        expected,
+      },
+      scope,
+      resource,
+      (guard) => [
+        sql`DELETE FROM visit_schedules WHERE sales_force_id=${q.salesForceId} AND outlet_id=${q.outletId} AND weekday NOT IN(SELECT value FROM json_each(${JSON.stringify(days)})) AND ${guard}`,
+        sql`UPDATE visit_schedules SET sales_force_id=${q.targetSalesForceId},updated_at=max(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE sales_force_id=${q.salesForceId} AND outlet_id=${q.outletId} AND ${q.salesForceId}<>${q.targetSalesForceId} AND ${guard}`,
+        sql`INSERT INTO visit_schedules(id,sales_force_id,outlet_id,weekday) SELECT 'wm:'||${q.requestId}||':'||day.value,${q.targetSalesForceId},${q.outletId},day.value FROM json_each(${JSON.stringify(days)}) day WHERE ${guard} AND NOT EXISTS(SELECT 1 FROM visit_schedules WHERE sales_force_id=${q.targetSalesForceId} AND outlet_id=${q.outletId} AND weekday=day.value)`,
+      ]
+    );
+  });
   app.patch("/:id", async (c) => {
     const parsed = scheduleEditSchema.safeParse(await readInput(c));
     if (!parsed.success) return c.json({ error: "Invalid request" }, 400);

@@ -18,7 +18,9 @@ import { MasterOutcome, useMasterMutation } from "./mutation";
 export function MasterDelete({
   row,
   onMessage,
+  onDeleted,
 }: {
+  onDeleted?: () => void;
   row: ManagedSalesForce;
   onMessage: (message: string) => void;
 }) {
@@ -26,7 +28,10 @@ export function MasterDelete({
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const reasonId = useId();
-  const mutation = useMasterMutation(onMessage, () => setOpen(false));
+  const mutation = useMasterMutation(onMessage, () => {
+    setOpen(false);
+    onDeleted?.();
+  });
   const referenced = row.references.length > 0;
   return (
     <div className="flex flex-col gap-2">

@@ -1,3 +1,4 @@
+import { PlusIcon } from "@phosphor-icons/react";
 import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ export function MasterEditor({
           />
         }
       >
+        {!row && <PlusIcon data-icon="inline-start" />}
         {title}
       </DialogTrigger>
       <DialogContent

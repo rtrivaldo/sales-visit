@@ -56,9 +56,12 @@ import { OutletsPage } from "@/features/outlets/pages/outlets-page";
 import { loadOverview } from "@/features/overview/lib/overview-data";
 import { OverviewPage } from "@/features/overview/pages/overview-page";
 import {
+  loadMemberDetail,
+  memberDetailSearch,
   loadMaster,
   masterSearch,
 } from "@/features/sales-force-management/data";
+import { SalesForceDetailPage } from "@/features/sales-force-management/detail-page";
 import { SalesForceManagementPage } from "@/features/sales-force-management/page";
 import { ReportCompatibilityPage } from "@/features/stock-reports/pages/report-compatibility-page";
 import { AssignmentsPage } from "@/features/supervisor-assignments/pages/assignments-page";
@@ -334,11 +337,19 @@ const directoryRoute = createRoute({
         search: { outletId: search.outletId ?? "" },
         replace: true,
       });
-    if (
-      currentAccount()?.role === "sales_force" &&
-      search.kind === "sales-force"
-    )
-      throw redirect({ to: "/workspace", replace: true });
+    if (search.kind === "sales-force") {
+      if (isAdministrator(currentAccount()?.role))
+        throw redirect({
+          to: "/master/sales-force",
+          search: { q: search.q, after: "" },
+          replace: true,
+        });
+      throw redirect({
+        to:
+          currentAccount()?.role === "sales_force" ? "/workspace" : "/overview",
+        replace: true,
+      });
+    }
   },
   validateSearch: (
     search: SearchSchemaInput & {
@@ -394,12 +405,44 @@ const salesForceMasterRoute = createRoute({
     if (!isAdministrator(currentAccount()?.role))
       throw redirect({ to: "/overview", replace: true });
   },
-  validateSearch: masterSearch,
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadMaster(deps),
+  validateSearch: (
+    input: SearchSchemaInput & {
+      q?: string;
+      after?: string;
+      account?: string;
+      supervisor?: string;
+      outlet?: string;
+      page?: number;
+    }
+  ) => masterSearch(input),
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  loader: ({ deps, abortController }) =>
+    loadMaster(masterSearch(deps), abortController.signal),
+  staleTime: 0,
+  gcTime: 0,
+  preload: false,
   pendingComponent: OperationalPending,
   errorComponent: OperationalError,
   component: SalesForceManagementPage,
+});
+
+const salesForceDetailRoute = createRoute({
+  getParentRoute: () => dashboardRoute,
+  path: "/master/sales-force/detail",
+  beforeLoad: () => {
+    if (!isAdministrator(currentAccount()?.role))
+      throw redirect({ to: "/overview", replace: true });
+  },
+  validateSearch: memberDetailSearch,
+  loaderDeps: ({ search }) => ({ ...search, scope: accountCacheKey() }),
+  loader: ({ deps, abortController }) =>
+    loadMemberDetail(deps.id, deps, abortController.signal),
+  pendingComponent: OperationalPending,
+  errorComponent: OperationalError,
+  component: SalesForceDetailPage,
+  staleTime: 0,
+  gcTime: 0,
+  preload: false,
 });
 
 const assignmentsRoute = createRoute({
@@ -454,6 +497,7 @@ export const router = createRouter({
       assignmentsRoute,
       usersRoute,
       salesForceMasterRoute,
+      salesForceDetailRoute,
       visitsRoute,
       newVisitRoute,
       detailRoute,

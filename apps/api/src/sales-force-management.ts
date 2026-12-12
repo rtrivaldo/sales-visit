@@ -15,6 +15,7 @@ import {
 } from "./admin-sandbox.ts";
 import { businessDatabase } from "./database-context.ts";
 import { demoWriteEnabled } from "./demo-auth.ts";
+import { salesForceConsole, salesForceOutlets } from "./sales-force-console.ts";
 import { hashToken, authenticateWeb, type WebEnv } from "./web-auth.ts";
 
 // Keep in sync with schema FKs; FK constraints remain the final authority.
@@ -116,7 +117,10 @@ export function salesForceManagementRoutes() {
       return c.json({ error: "Access denied" }, 403);
     return c.json(row);
   });
+  app.get("/outlet-assignments", salesForceOutlets);
   app.get("/", async (c) => {
+    if (c.req.query("view") === "management")
+      return salesForceConsole(c, referenceProjection, masterReferences);
     const demo = !!c.get("account").demo;
     const webAdminGuard = managementGuard(c.env, demo);
     const after = c.req.query("after") ?? "";

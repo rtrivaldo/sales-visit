@@ -25,6 +25,16 @@ export function dashboardBreadcrumb(
       (item.to !== "/directory" || ("kind" in item && item.kind === kind))
   );
   if (exact) return { title: exact.title, parent: { title: exact.group } };
+  if (path === "/master/sales-force/detail") {
+    const master = items.find((item) => item.to === "/master/sales-force");
+    return master
+      ? {
+          title: "Detail Sales Force",
+          parent: { title: master.group },
+          list: { title: master.title, to: master.to },
+        }
+      : null;
+  }
   // Exact creation routes must not fall through to a detail route for other roles.
   if (["/visits/new", "/stock-reports/new"].includes(path)) return null;
   const detail = /^\/(visits|outlets)\/[^/]+$/.exec(path);

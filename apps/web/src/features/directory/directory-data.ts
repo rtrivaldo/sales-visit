@@ -30,6 +30,8 @@ export async function loadDirectory(
 }> {
   // Compatibility routes redirect before this loader; never issue a global
   // stock-list request if a stale caller still supplies the retired kind.
+  if (kind === "sales-force")
+    throw new Error("Gunakan Kelola Sales Force sesuai izin administrasi.");
   if (kind === "stock-reports")
     throw new Error(
       "Halaman laporan stok telah dipindahkan ke riwayat outlet."

@@ -1,14 +1,8 @@
 import { isAdministrator } from "@sales-visit/contracts";
-import {
-  Link,
-  useLoaderData,
-  useNavigate,
-  useSearch,
-} from "@tanstack/react-router";
+import { useLoaderData, useNavigate, useSearch } from "@tanstack/react-router";
 
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { ReadPagination } from "@/components/read-pagination";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -42,13 +36,13 @@ export function DirectoryPage() {
   const navigate = useNavigate({ from: "/directory" });
   // The router redirects this legacy value before loading/rendering. There is
   // deliberately no standalone stock-list fallback in the reference directory.
-  if (search.kind === "stock-reports") return null;
+  if (search.kind !== "products") return null;
   if (data.scope !== accountCacheKey())
     return <p role="status">Memuat referensi…</p>;
   if (search.kind === "products" && isAdministrator(account?.role))
     return <ProductManagementPage key={accountCacheKey()} />;
   const page = data.references ?? { items: [], total: 0 };
-  const title = search.kind === "sales-force" ? "Sales Force" : "Produk";
+  const title = "Produk";
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -90,28 +84,9 @@ export function DirectoryPage() {
                 <EmptyDescription>
                   {search.q
                     ? "Ubah pencarian untuk melihat data lainnya."
-                    : search.kind === "sales-force" &&
-                        isAdministrator(account?.role)
-                      ? "Tambahkan master melalui Kelola Sales Force."
-                      : "Data referensi yang tersedia akan tampil di sini."}
+                    : "Produk aktif yang tersedia akan tampil di sini."}
                 </EmptyDescription>
               </EmptyHeader>
-              {search.kind === "sales-force" &&
-                isAdministrator(account?.role) &&
-                !search.q && (
-                  <Button
-                    nativeButton={false}
-                    variant="outline"
-                    render={
-                      <Link
-                        to="/master/sales-force"
-                        search={{ q: "", after: "" }}
-                      />
-                    }
-                  >
-                    Kelola Sales Force
-                  </Button>
-                )}
             </Empty>
           )}
           {!!page.items.length && (

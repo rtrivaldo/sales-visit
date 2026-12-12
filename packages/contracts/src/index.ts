@@ -8,6 +8,7 @@ export * from "./telegram-diagnostics.ts";
 export * from "./visit-wizard.ts";
 export * from "./planning.ts";
 export * from "./operational-management.ts";
+export * from "./sales-force-console.ts";
 export * from "./outlet-management.ts";
 export * from "./outlet-monitoring.ts";
 export { outletSchema, type Outlet } from "./outlet.ts";
